@@ -4,8 +4,11 @@ Command line (Snakemake rule ``data_summary``)::
 
     python -m elasticity_abupt.data_summary --out data/full/data_summary.json RAW_FILES...
 
-The pin-related statistics quantify the support artefact documented in ``solver.py``:
-how often the domain-wide max von Mises sits within ``PIN_RADIUS`` of the pinned node.
+``frac_global_max_at_pin``: how often the domain-wide max von Mises lies within
+``PIN_RADIUS`` of the pinned node ``(0, 0)``. With the equilibrating left-edge shear the pin
+reaction is zero (see ``solver.py``), so a maximum there is not a support artefact: the pin
+sits at the bottom-left corner, where the bending stress from ``t_y`` (cantilever root)
+peaks. The statistic shows how often bending, rather than the hole, governs the maximum.
 """
 
 from __future__ import annotations

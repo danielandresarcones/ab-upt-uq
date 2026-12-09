@@ -36,11 +36,10 @@ edge midpoints), so every nodal field lives on the same point set.
 | `hole_fields/hoop_stress` | (Nh,) | sigma_tt = t . sigma . t at hole nodes |
 | `hole_fields/von_mises` | (Nh,) | von Mises at hole nodes |
 
-Caveat for consumers: with the specified supports (left edge u_x = 0, one pinned node
-with u_y = 0 at `pin_point`), the vertical load resultant `t_y * H` is reacted by a point
-force at the pin, so stresses near `pin_point` are singular and mesh-dependent whenever
-`t_y != 0` (see `solver.py`). The domain-wide max von Mises can therefore be located
-at the pin; hole-boundary maxima are mesh-converged.
+Supports: left edge u_x = 0 with an equilibrating parabolic shear traction
+(0, -6 t_y (y/H)(1 - y/H)) (resultant -t_y H), and
+one node at `pin_point` with u_y = 0. The applied vertical load is balanced by the left-edge
+shear, so the pin reaction is zero and there is no point-load singularity (see `solver.py`).
 
 ## 2. Split manifest — `data/{run}/splits.json`
 

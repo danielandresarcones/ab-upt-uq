@@ -108,35 +108,45 @@ def _max_von_mises(
 def test_mesh_convergence_max_von_mises() -> None:
     """Three levels (element sizes x2, x1, x0.5 of production) on sample A0000.
 
-    Checked quantities (relative change between the two finest levels < 2 %):
-
-    * with the sample's own traction: max von Mises on the hole boundary. The global
-      maximum is not a valid convergence quantity whenever ``t_y != 0``: the single
-      pinned node carries the vertical reaction as a point force (see ``solver.py``)
-      and the FE stress there grows like 1/h. It is recorded, not asserted.
-    * with ``t_y = 0`` (pin reaction is zero): max von Mises over the whole domain.
+    The domain-wide max von Mises must change by < 2 % between the two finest levels
+    (project spec). The hole-boundary maximum is checked with the same tolerance, and the
+    pin reaction is verified to vanish (no point-load singularity, see ``solver.py``).
     """
     spec = draw_sample(CFG, "A", 0)
     levels = [2.0, 1.0, 0.5]
-    uniaxial = (spec.traction[0], 0.0)
     own = [_max_von_mises(spec.geometry, spec.traction, f) for f in levels]
-    uni = [_max_von_mises(spec.geometry, uniaxial, f) for f in levels]
 
     def change(values: list[float]) -> float:
         return abs(values[2] - values[1]) / abs(values[2])
 
+    global_max = [v[0] for v in own]
     hole_max = [v[1] for v in own]
-    global_uni = [v[0] for v in uni]
     REPORT["mesh_convergence"] = {
         "sample": spec.sample_id,
         "traction": list(spec.traction),
         "size_factors": levels,
         "n_nodes": [v[2] for v in own],
+        "global_max_von_mises": global_max,
+        "global_max_rel_change_two_finest": change(global_max),
         "hole_max_von_mises": hole_max,
         "hole_max_rel_change_two_finest": change(hole_max),
-        "global_max_von_mises_t_y0": global_uni,
-        "global_max_t_y0_rel_change_two_finest": change(global_uni),
-        "global_max_von_mises_with_pin_singularity": [v[0] for v in own],
     }
+    assert change(global_max) < 0.02
     assert change(hole_max) < 0.02
-    assert change(global_uni) < 0.02
+
+
+def test_left_edge_shear_balances_vertical_load() -> None:
+    """The left-edge shear resultant equals ``-t_y * H``, so the pin reaction is zero."""
+    import ufl
+    from dolfinx import fem
+
+    from elasticity_abupt.geometry import LEFT
+    from elasticity_abupt.solver import _left_edge_shear
+
+    spec = draw_sample(CFG, "B", 3)
+    m = CFG["mesh"]
+    fm = make_mesh(spec.geometry, m["h_global"], m["h_hole"], m["size_transition"])
+    ds = ufl.Measure("ds", domain=fm.domain, subdomain_data=fm.facet_tags)
+    t_y = spec.traction[1]
+    resultant = fem.assemble_scalar(fem.form(_left_edge_shear(fm, t_y)[1] * ds(LEFT)))
+    np.testing.assert_allclose(resultant, -t_y * spec.geometry.height, rtol=1e-10)

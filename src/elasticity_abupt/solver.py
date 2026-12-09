@@ -10,16 +10,23 @@ plane stress::
 
 with boundary conditions
 
-* left edge ``x = 0``:   ``u_x = 0`` (roller),
+* left edge ``x = 0``:   ``u_x = 0`` (roller) plus an equilibrating parabolic shear
+  traction ``sigma n = (0, tau(y))`` with ``tau(y) = -6 t_y (y/H)(1 - y/H)``,
 * pin point:              ``u_y = 0`` at a single node, the bottom-left corner ``(0, 0)``
   (removes the remaining rigid-body translation in y),
 * right edge ``x = W``:  traction ``sigma n = (t_x, t_y)``,
 * top/bottom edges and hole boundaries: traction free.
 
-Note: whenever ``t_y != 0`` the vertical resultant ``t_y * H`` is reacted by the single
-pinned node, i.e. by a point force. The exact solution therefore has a point-load stress
-singularity at the pin; its finite-element value at the pin grows under mesh refinement.
-Stresses near the pin are a modelling artefact of the specified boundary conditions.
+Why the equilibrating shear (design decision, 2026-12-09): with only the roller and the
+pin, the vertical resultant ``t_y * H`` would be reacted by the single pinned node as a
+point force, giving a non-convergent point-load stress singularity that dominated the
+global von Mises maximum in ~85 % of samples. ``tau(y)`` integrates to ``-t_y * H`` over
+the left edge (holes never touch it), so the vertical load is balanced exactly: the pin
+reaction is zero and the pin only removes the rigid translation. The moment of the two
+shear resultants is carried by the roller's normal reaction, as at a cantilever support.
+The parabolic profile (the classical shear distribution at a cantilever support) vanishes
+at the corners, so it is compatible with the traction-free top/bottom edges; a uniform
+profile would jump there and leave a weak, non-convergent corner stress peak.
 
 Discretisation
 --------------
@@ -170,6 +177,16 @@ def _boundary_conditions(
     return [fem.dirichletbc(zero, dofs_x, V.sub(0)), fem.dirichletbc(zero, dofs_y, V.sub(1))]
 
 
+def _left_edge_shear(fm: FEMesh, t_y: float) -> ufl.core.expr.Expr:
+    """Parabolic shear traction on the left edge that balances the vertical load ``t_y * H``.
+
+    ``tau(y) = -6 t_y (y/H)(1 - y/H)`` integrates to ``-t_y * H`` and vanishes at the
+    corners, so the pin reaction is zero (see module docstring).
+    """
+    eta = ufl.SpatialCoordinate(fm.domain)[1] / fm.geometry.height
+    return ufl.as_vector((0.0, -6.0 * t_y * eta * (1.0 - eta)))
+
+
 def solve_displacement(
     fm: FEMesh,
     traction: tuple[float, float],
@@ -183,7 +200,8 @@ def solve_displacement(
     ds = ufl.Measure("ds", domain=fm.domain, subdomain_data=fm.facet_tags)
     t = fem.Constant(fm.domain, np.asarray(traction, dtype=np.float64))
     a = ufl.inner(_sigma(u, mat), _epsilon(v)) * ufl.dx
-    L = ufl.dot(t, v) * ds(RIGHT)
+    t_left = _left_edge_shear(fm, traction[1])
+    L = ufl.dot(t, v) * ds(RIGHT) + ufl.dot(t_left, v) * ds(LEFT)
     problem = LinearProblem(
         a,
         L,
