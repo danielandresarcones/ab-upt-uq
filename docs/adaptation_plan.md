@@ -288,8 +288,15 @@ results.
   samples with ~8.6k P2 nodes each (Delaunay mesh with h = 0.03, a proxy for the real
   meshes), batch size 4: 20 epochs took 69 s including setup and per-epoch validation
   (peak GPU memory 0.47 GB). Extrapolated: about 6 min per member for 100 epochs, well
-  under the 15 min budget. Inference for 26 samples on all nodes: ~2 s. This must be
-  re-measured on the real FE data.
+  under the 15 min budget. Inference for 26 samples on all nodes: ~2 s.
+* **Timing on real FE data (RTX 5050, bf16).** Re-measured on the 494 full-size
+  samples that had been generated at that point (official split membership,
+  restricted to finished samples: 326 train / 43 val / 40 test / 85 OOD; 5,184-7,971
+  nodes, 66-292 hole nodes, 310-546 boundary nodes per sample): 20 epochs took 61 s
+  including setup and per-epoch validation (peak GPU memory 0.47 GB), i.e. ~3 s per
+  epoch. Extrapolated to 400 training samples and 100 epochs: roughly 6-7 min per
+  member. All-node inference for 168 samples: 5.4 s. These are timing estimates only,
+  not results.
 * **Inference with more nodes than anchors** is covered by a test: a mesh with > 4x
   the anchor count is predicted on all nodes, and predictions are identical for query
   chunk sizes 100 and 10,000 (queries attend only to anchors).
