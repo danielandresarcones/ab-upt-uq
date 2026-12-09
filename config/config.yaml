@@ -36,6 +36,7 @@ geometry:
 mesh:
   h_global: 0.05        # target element size away from holes
   h_hole: 0.015         # target element size on hole boundaries
+  size_transition: 0.3  # distance over which the size grows from h_hole to h_global
 
 samples:
   A: 250
