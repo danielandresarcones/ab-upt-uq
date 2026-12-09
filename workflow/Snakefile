@@ -1,0 +1,36 @@
+"""Top-level workflow: FE data -> Noether export -> AB-UPT ensemble -> UQ evaluation.
+
+Run from the repository root inside the `abupt-uq` conda environment:
+
+    snakemake --cores 8                               # full pipeline
+    snakemake --cores 4 --configfile config/smoke.yaml  # CPU smoke run (CI)
+"""
+
+import os
+from pathlib import Path
+
+
+configfile: "config/config.yaml"
+
+
+# Make the package importable for every rule without an editable install.
+ROOT = Path(workflow.basedir).parent
+os.environ["PYTHONPATH"] = os.pathsep.join(
+    [str(ROOT / "src"), os.environ.get("PYTHONPATH", "")]
+)
+
+RUN = config["run_name"]
+DATA = f"data/{RUN}"
+RESULTS = f"results/{RUN}"
+
+
+include: "rules/data.smk"
+include: "rules/train.smk"
+include: "rules/evaluate.smk"
+
+
+rule all:
+    input:
+        rules.data_all.input,
+        rules.train_all.input,
+        rules.evaluate_all.input,

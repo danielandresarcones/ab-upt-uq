@@ -1,0 +1,25 @@
+# Single environment for the whole pipeline: FEniCSx/gmsh/MPI from conda-forge,
+# Noether + PyTorch from PyPI. numpy is pinned to the version Noether requires so
+# pip does not replace the conda-forge build that dolfinx is linked against.
+name: abupt-uq
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12
+  - fenics-dolfinx=0.10
+  - mpich
+  - petsc4py
+  - gmsh
+  - python-gmsh
+  - numpy=2.3.1
+  - scipy
+  - h5py
+  - matplotlib
+  - pytest
+  - ruff
+  - pre-commit
+  - pip
+  - pip:
+      - emmiai-noether==2026.4.0
+      - snakemake>=9,<10

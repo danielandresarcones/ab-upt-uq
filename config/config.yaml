@@ -1,0 +1,63 @@
+# Main configuration for the full pipeline. All Snakemake parameters live here.
+# `config/smoke.yaml` overrides a subset of keys for the CPU smoke run (CI).
+#
+# Section ownership (to keep parallel development conflict-free):
+#   run / physics / geometry / mesh / samples / splits / validation -> data pipeline (Phase 1)
+#   export / model / training                                        -> AB-UPT surrogate (Phase 2)
+#   ensemble / evaluation                                            -> ensemble + UQ eval (Phase 3)
+
+run_name: full          # outputs go to data/{run_name}/ and results/{run_name}/
+seed: 1234              # master seed; per-sample seeds are derived deterministically from it
+
+# --- Physics (fixed by the project spec; do not change without sign-off) --------
+physics:
+  plate_width: 2.0      # L_x (nondimensional)
+  plate_height: 1.0     # L_y
+  youngs_modulus: 1.0
+  poisson_ratio: 0.3
+  plane: stress
+  element_degree: 2     # P2 Lagrange displacement
+  traction_x: [0.5, 1.5]   # U(a, b) on the right edge
+  traction_y: [-0.3, 0.3]
+
+# --- Geometry families --------------------------------------------------------
+geometry:
+  min_ligament: 0.08          # minimum distance hole <-> outer boundary
+  min_clearance: 0.08         # minimum distance hole <-> hole
+  family_A:                   # one circular hole (ID)
+    radius: [0.08, 0.25]
+  family_B:                   # two circular holes (ID)
+    radius: [0.06, 0.18]
+  family_C:                   # one elliptical hole (OOD; never trained on / used for selection)
+    semi_major: [0.10, 0.28]
+    aspect_ratio: [1.5, 3.0]  # a / b
+    angle_deg: [0.0, 180.0]
+
+mesh:
+  h_global: 0.05        # target element size away from holes
+  h_hole: 0.015         # target element size on hole boundaries
+
+samples:
+  A: 250
+  B: 250
+  C: 100
+
+splits:
+  id_families: [A, B]
+  ood_families: [C]
+  fractions: [0.8, 0.1, 0.1]   # train / val / test, per ID family
+
+validation:
+  run_before_generation: true
+
+# --- Phase 2: export + AB-UPT ---------------------------------------------------
+export: {}
+model: {}
+training: {}
+
+# --- Phase 3: ensemble + evaluation --------------------------------------------
+ensemble:
+  seeds: [0, 1, 2, 3, 4]
+evaluation:
+  coverage_k: 2.0       # coverage of mean +/- k * std
+  methods: [ensemble]   # UQ methods to evaluate (baseline `uq_recipe` planned)

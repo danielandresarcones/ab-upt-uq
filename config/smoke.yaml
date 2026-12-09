@@ -1,0 +1,15 @@
+# Smoke configuration (CI, CPU): tiny dataset, tiny models, 2 ensemble members.
+# Loaded on top of config/config.yaml:  snakemake --configfile config/smoke.yaml
+run_name: smoke
+
+mesh:
+  h_global: 0.1
+  h_hole: 0.03
+
+samples:
+  A: 5
+  B: 5
+  C: 5
+
+ensemble:
+  seeds: [0, 1]

@@ -1,0 +1,86 @@
+# Interface contracts between pipeline stages
+
+These contracts let the FE pipeline, the surrogate and the evaluation be developed
+independently. Changing a contract requires updating this file in the same commit.
+
+All paths are relative to the repository root; `{run}` is `config["run_name"]`
+(`full` or `smoke`).
+
+## 1. Raw FE sample — `data/{run}/raw/{family}/{sample_id}.h5`
+
+`sample_id` is `"{family}{index:04d}"`, e.g. `A0007`. One file per sample, written by
+`elasticity_abupt.solver` (Phase 1). Floats are `float64`, integers `int64`.
+
+"Nodes" are the degrees-of-freedom points of the P2 displacement space (mesh vertices +
+edge midpoints), so every nodal field lives on the same point set.
+
+| Path | Shape | Meaning |
+|---|---|---|
+| `attrs`: `family`, `sample_id`, `seed`, `n_nodes`, `n_cells`, `element_degree`, `youngs_modulus`, `poisson_ratio`, `h_global`, `h_hole`, `mesh_size` (mean edge length), `solve_time_s` | scalar | metadata |
+| `mesh/nodes` | (N, 2) | node coordinates |
+| `mesh/cells` | (M, 6) | P2 triangle connectivity into `mesh/nodes` (3 vertices first, then edge midpoints) |
+| `mesh/cells_linear` | (M, 3) | vertex-only connectivity (for plotting / triangulations) |
+| `boundary/node_ids` | (Nb,) | indices of all boundary nodes |
+| `boundary/type` | (Nb,) | 0 = clamped (left edge), 1 = loaded (right edge), 2 = traction-free outer (top/bottom), 3 = traction-free hole |
+| `boundary/normals` | (Nb, 2) | outward unit normal at each boundary node |
+| `hole/node_ids` | (Nh,) | indices of hole-boundary nodes, ordered counter-clockwise per hole |
+| `hole/hole_index` | (Nh,) | which hole each node belongs to (0, 1, ...) |
+| `hole/normals` | (Nh, 2) | outward (out of the solid, i.e. into the hole) unit normals |
+| `hole/tangents` | (Nh, 2) | unit tangents used for the hoop stress |
+| `load/traction` | (2,) | applied traction (t_x, t_y) on the right edge |
+| `geometry/params` | attrs | family-specific parameters (`centers`, `radii`, or `center`, `semi_major`, `semi_minor`, `angle_deg`) |
+| `fields/displacement` | (N, 2) | u_x, u_y |
+| `fields/stress` | (N, 3) | sigma_xx, sigma_yy, sigma_xy (nodal, see projection note in `solver.py`) |
+| `fields/von_mises` | (N,) | plane-stress von Mises |
+| `hole_fields/hoop_stress` | (Nh,) | sigma_tt = t . sigma . t at hole nodes |
+| `hole_fields/von_mises` | (Nh,) | von Mises at hole nodes |
+
+## 2. Split manifest — `data/{run}/splits.json`
+
+```json
+{"train": ["A0000", ...], "val": [...], "test": [...], "ood": ["C0000", ...]}
+```
+ID families are split per family with `config.splits.fractions` and the master seed.
+Family C appears only under `ood`.
+
+## 3. Normalisation statistics — `data/{run}/norm_stats.json`
+
+Computed from the **train split only** (Phase 2 export rule). Mean/std per field
+(and coordinate scaling), keyed by field name.
+
+## 4. Noether-ready dataset — `data/{run}/noether/`
+
+Format decided in Phase 2 (`elasticity_abupt.export`), generated only by Snakemake.
+
+## 5. Model predictions — `results/{run}/predictions/seed{seed}/{split}/{sample_id}.h5`
+
+Written by the inference step of each ensemble member, for `split` in
+`{test, ood}` (and `val` if useful). Values are in **physical (de-normalised)** units.
+
+| Path | Shape | Meaning |
+|---|---|---|
+| `attrs`: `sample_id`, `family`, `seed`, `split` | | |
+| `volume/displacement` | (N, 2) | predicted u at all nodes (same order as raw file `mesh/nodes`) |
+| `volume/von_mises` | (N,) | predicted von Mises at all nodes |
+| `surface/hoop_stress` | (Nh,) | predicted sigma_tt at hole nodes (same order as raw `hole/node_ids`) |
+| `surface/von_mises` | (Nh,) | predicted von Mises at hole nodes |
+
+Ground truth is always read from the raw sample file, never duplicated.
+
+## 6. Evaluation outputs
+
+* `results/{run}/metrics.json` and `results/{run}/figures/*.png`
+  (final copies promoted to `results/metrics.json`, `results/figures/`).
+
+## 7. UQ method outputs — `results/{run}/methods/{method}/{split}/{sample_id}.h5`
+
+Every uncertainty method is evaluated identically from this layout: same paths as §5
+with `.../mean` and `.../std` datasets per field (e.g. `volume/von_mises/mean`,
+`volume/von_mises/std`), physical units, plus attrs `method`, `split`, `sample_id`.
+
+* `method = ensemble` (main method): deep ensemble over `config.ensemble.seeds`,
+  aggregated from §5 member predictions.
+* `method = uq_recipe` (baseline, planned): single AB-UPT trained as in Noether's
+  `recipes/uncertainty_quantification` (aleatoric heads + anchor-resampling spread).
+
+A sentinel `results/{run}/methods/{method}/done.txt` marks a complete method output.
