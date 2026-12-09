@@ -187,6 +187,34 @@ def _left_edge_shear(fm: FEMesh, t_y: float) -> ufl.core.expr.Expr:
     return ufl.as_vector((0.0, -6.0 * t_y * eta * (1.0 - eta)))
 
 
+@dataclass
+class VariationalProblem:
+    """Displacement space, bilinear/linear forms (UFL) and Dirichlet conditions."""
+
+    V: fem.FunctionSpace
+    a: ufl.Form
+    L: ufl.Form
+    bcs: list[fem.DirichletBC]
+
+
+def variational_problem(
+    fm: FEMesh,
+    traction: tuple[float, float],
+    mat: Material,
+    degree: int = 2,
+    pin_point: tuple[float, float] = (0.0, 0.0),
+) -> VariationalProblem:
+    """The plane-stress problem of the module docstring (shared by solve and assembly)."""
+    V = fem.functionspace(fm.domain, ("Lagrange", degree, (2,)))
+    u, v = ufl.TrialFunction(V), ufl.TestFunction(V)
+    ds = ufl.Measure("ds", domain=fm.domain, subdomain_data=fm.facet_tags)
+    t = fem.Constant(fm.domain, np.asarray(traction, dtype=np.float64))
+    a = ufl.inner(_sigma(u, mat), _epsilon(v)) * ufl.dx
+    t_left = _left_edge_shear(fm, traction[1])
+    L = ufl.dot(t, v) * ds(RIGHT) + ufl.dot(t_left, v) * ds(LEFT)
+    return VariationalProblem(V, a, L, _boundary_conditions(V, fm, pin_point))
+
+
 def solve_displacement(
     fm: FEMesh,
     traction: tuple[float, float],
@@ -195,17 +223,11 @@ def solve_displacement(
     pin_point: tuple[float, float] = (0.0, 0.0),
 ) -> fem.Function:
     """Solve the plane-stress problem and return the P2 displacement."""
-    V = fem.functionspace(fm.domain, ("Lagrange", degree, (2,)))
-    u, v = ufl.TrialFunction(V), ufl.TestFunction(V)
-    ds = ufl.Measure("ds", domain=fm.domain, subdomain_data=fm.facet_tags)
-    t = fem.Constant(fm.domain, np.asarray(traction, dtype=np.float64))
-    a = ufl.inner(_sigma(u, mat), _epsilon(v)) * ufl.dx
-    t_left = _left_edge_shear(fm, traction[1])
-    L = ufl.dot(t, v) * ds(RIGHT) + ufl.dot(t_left, v) * ds(LEFT)
+    vp = variational_problem(fm, traction, mat, degree, pin_point)
     problem = LinearProblem(
-        a,
-        L,
-        bcs=_boundary_conditions(V, fm, pin_point),
+        vp.a,
+        vp.L,
+        bcs=vp.bcs,
         petsc_options_prefix="elasticity_",
         petsc_options=_LU_OPTIONS,
     )

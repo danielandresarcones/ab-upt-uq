@@ -83,6 +83,25 @@ rule generate_sample:
         "--family {wildcards.family} --index {params.index} --out {output} > {log} 2>&1"
 
 
+rule assemble_system:
+    """Stiffness matrix K (Dirichlet applied), load f, nodal->P2 interpolation (Phase 3b)."""
+    input:
+        cfg=f"{DATA}/sample_config.yaml",
+        raw=f"{DATA}/raw/{{family}}/{{sample_id}}.h5",
+        sources=[*FE_SOURCES, "src/elasticity_abupt/system.py"],
+    output:
+        f"{DATA}/system/{{family}}/{{sample_id}}.h5",
+    log:
+        f"{DATA}/logs/system/{{family}}/{{sample_id}}.log",
+    threads: 1
+    params:
+        index=lambda wc: int(wc.sample_id[1:]),
+    shell:
+        "{SINGLE_THREAD} python -m elasticity_abupt.system assemble --config {input.cfg}"
+        " --family {wildcards.family} --index {params.index} --raw {input.raw}"
+        " --out {output} > {log} 2>&1"
+
+
 rule make_splits:
     input:
         f"{DATA}/split_config.yaml",
@@ -101,8 +120,12 @@ rule data_summary:
         "python -m elasticity_abupt.data_summary --out {output} {input}"
 
 
+SYSTEM_FILES = [f"{DATA}/system/{f}/{s}.h5" for f in FAMILIES for s in SAMPLE_IDS[f]]
+
+
 rule data_all:
     input:
         RAW_FILES,
+        SYSTEM_FILES,
         f"{DATA}/splits.json",
         f"{DATA}/data_summary.json",

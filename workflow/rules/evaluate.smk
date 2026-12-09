@@ -9,11 +9,12 @@ EVAL = config["evaluation"]
 ENSEMBLE_SEEDS = config["ensemble"]["seeds"]
 EVAL_METHODS = EVAL["methods"]
 EVAL_SPLITS = [EVAL["id_split"], EVAL["ood_split"]]
+RESIDUAL = bool(EVAL.get("physics_residual", False))
 KEY_FIGURES = [
     "key_uncertainty_vs_error",
     "key_uncertainty_vs_error_normalised",
     "examples_id_ood",
-]
+] + (["residual_vs_std"] if RESIDUAL else [])
 PROMOTED_FIGURES = KEY_FIGURES + [f"examples_id_ood_{m}" for m in EVAL_METHODS[1:]]
 # Promoted (git-tracked) results always come from the full run, never from smoke.
 PROMOTE_FROM = "results/full"
@@ -63,11 +64,33 @@ rule aggregate_transolver_ensemble:
         " --predictions predictions_transolver --method transolver_ensemble > {log} 2>&1"
 
 
+rule physics_residual:
+    """||K u_hat - f|| / ||f|| of every method's mean displacement (label-free score)."""
+    input:
+        methods=expand(f"{RESULTS}/methods/{{method}}/done.txt", method=EVAL_METHODS),
+        systems=SYSTEM_FILES,  # data.smk: every sample's assembled K, f
+    output:
+        expand(f"{RESULTS}/residual/{{method}}.csv", method=EVAL_METHODS),
+    params:
+        methods=" ".join(EVAL_METHODS),
+        splits=" ".join(EVAL_SPLITS),
+    log:
+        f"{RESULTS}/logs/physics_residual.log",
+    shell:
+        "python -m elasticity_abupt.system residual --data-dir {DATA} --results-dir {RESULTS}"
+        " --methods {params.methods} --splits {params.splits} > {log} 2>&1"
+
+
 rule evaluate:
     """All UQ methods -> metrics.json, per-sample CSVs and figures."""
     input:
         splits=f"{DATA}/splits.json",
         methods=expand(f"{RESULTS}/methods/{{method}}/done.txt", method=EVAL_METHODS),
+        residual=(
+            expand(f"{RESULTS}/residual/{{method}}.csv", method=EVAL_METHODS)
+            if RESIDUAL
+            else []
+        ),
     output:
         metrics=f"{RESULTS}/metrics.json",
         figures=expand(
@@ -85,7 +108,9 @@ rule evaluate:
         "python -m elasticity_abupt.evaluate --data-dir {DATA} --results-dir {RESULTS}"
         " --methods {params.methods} --seeds {params.seeds}"
         " --coverage-k {EVAL[coverage_k]} --id-split {EVAL[id_split]}"
-        " --ood-split {EVAL[ood_split]} --run-name {RUN} > {log} 2>&1"
+        " --ood-split {EVAL[ood_split]} --run-name {RUN}"
+        +(" --residual" if RESIDUAL else "")
+        +" > {log} 2>&1"
 
 
 rule results_table:
