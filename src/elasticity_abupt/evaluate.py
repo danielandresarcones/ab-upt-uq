@@ -67,11 +67,11 @@ UNCERTAINTY_SCORES: tuple[str, ...] = (
 SCORE_FIGURES: dict[str, tuple[str, str]] = {
     "mean_std_von_mises": (
         "key_uncertainty_vs_error",
-        "Predicted uncertainty: mean nodal std of von Mises",
+        "Predicted uncertainty:\nmean nodal std of von Mises",
     ),
     "rel_mean_std_von_mises": (
         "key_uncertainty_vs_error_normalised",
-        "Load-normalised uncertainty: mean std / mean predicted von Mises",
+        "Load-normalised uncertainty:\nmean std / mean predicted von Mises",
     ),
 }
 QOIS: tuple[str, ...] = ("max_von_mises_rel_error", "argmax_distance", "peak_hoop_rel_error")
