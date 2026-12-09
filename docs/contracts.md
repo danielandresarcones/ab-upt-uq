@@ -56,7 +56,21 @@ Computed from the **train split only** (Phase 2 export rule). Mean/std per field
 
 ## 4. Noether-ready dataset — `data/{run}/noether/`
 
-Format decided in Phase 2 (`elasticity_abupt.export`), generated only by Snakemake.
+Written by `elasticity_abupt.export` (Snakemake rule `export`), never by hand. Consumed
+only by `elasticity_abupt.dataset.ElasticityDataset`.
+
+* `{sample_id}.pt`: `dict[str, Tensor]`, float32, physical units,
+  `torch.load(..., weights_only=True)`:
+  `geometry_position (Nb, 2)`, `geometry_features (Nb, 6)` (one-hot boundary type +
+  outward normal), `surface_position (Nh, 2)`, `surface_hoop_stress (Nh, 1)`,
+  `surface_von_mises (Nh, 1)`, `volume_position (N, 2)`, `volume_displacement (N, 2)`,
+  `volume_von_mises (N, 1)`, `traction (2,)`. Row order = raw `boundary/node_ids`,
+  `hole/node_ids` and `mesh/nodes` respectively.
+* `index.json`: `{"splits": {split: [ids]}, "counts": {id: {n_nodes, n_hole, n_boundary}}}`.
+
+`norm_stats.json` (§3) uses Noether's `FieldNormalizer` keys: `raw_pos_min`/`raw_pos_max`
+(scalar, all coordinates) and `{key}_mean`/`{key}_std` per component for the field keys
+above and `traction`, plus `num_train_samples`.
 
 ## 5. Model predictions — `results/{run}/predictions/seed{seed}/{split}/{sample_id}.h5`
 

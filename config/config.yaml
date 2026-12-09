@@ -53,9 +53,43 @@ validation:
   run_before_generation: true
 
 # --- Phase 2: export + AB-UPT ---------------------------------------------------
-export: {}
-model: {}
-training: {}
+# Mapping onto AB-UPT and the export format: docs/adaptation_plan.md. The Noether
+# experiment itself (pipeline, trainer, callbacks) is configs/noether/abupt_elasticity.yaml;
+# the values below fill its `params` node (elasticity_abupt.train.build_params).
+export: {}                        # no tunables: format fixed in elasticity_abupt.export
+model:
+  experiment: configs/noether/abupt_elasticity.yaml
+  hidden_dim: 192
+  num_heads: 3
+  geometry_depth: 1
+  physics_blocks: [perceiver, self, cross, self, cross, self]  # Noether showcase default
+  decoder_blocks: 2               # per domain (surface, volume)
+  geometry_features: true         # boundary type one-hot + normal into supernode pooling
+  supernode_radius: 50.0          # in normalised coords (plate x in [0, 1000]) = 0.1 plate units
+  num_geometry_points: 256        # boundary points per sample; fixed count <= smallest
+                                  # boundary-node count (checked): Noether's Triton radius
+                                  # kernel re-autotunes for every new point count (~1.3 s)
+  num_geometry_supernodes: 128    # <= smallest boundary-node count (checked)
+  num_surface_anchor_points: 48   # <= smallest hole-node count (checked)
+  num_volume_anchor_points: 1024  # <= smallest node count (checked)
+training:
+  accelerator: auto               # gpu if available, else cpu
+  precision_gpu: bfloat16         # mixed precision on GPU; CPU always float32
+  max_epochs: 100
+  batch_size: 4
+  lr: 5.0e-4
+  weight_decay: 0.05
+  eval_every_n_epochs: 5          # validation loss + best-checkpoint selection (ID val only)
+  num_workers: 2
+  loss_weights:                   # MSE on normalised targets, per output field
+    surface_hoop_stress: 1.0
+    surface_von_mises: 1.0
+    volume_displacement: 1.0
+    volume_von_mises: 1.0
+  checkpoint: best_model.loss.val.total   # checkpoint used for inference
+  query_chunk_size: 4096          # inference: query points per forward pass
+  predict_splits: [val, test, ood]
+  gpu_jobs: 1                     # concurrent GPU jobs (Snakemake resource `gpu`)
 
 # --- Phase 3: ensemble + evaluation --------------------------------------------
 ensemble:

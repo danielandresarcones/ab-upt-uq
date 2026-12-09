@@ -11,5 +11,23 @@ samples:
   B: 5
   C: 5
 
+model:                       # tiny AB-UPT for CPU
+  hidden_dim: 32
+  num_heads: 2
+  physics_blocks: [perceiver, self, cross, self]
+  decoder_blocks: 1
+  num_geometry_points: 96
+  num_geometry_supernodes: 32
+  num_surface_anchor_points: 16
+  num_volume_anchor_points: 128
+
+training:
+  accelerator: cpu
+  max_epochs: 3
+  batch_size: 2
+  eval_every_n_epochs: 1
+  num_workers: 0
+  query_chunk_size: 512
+
 ensemble:
   seeds: [0, 1]

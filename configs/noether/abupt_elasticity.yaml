@@ -1,0 +1,152 @@
+# Noether experiment config: AB-UPT on 2D plane-stress elasticity (plates with holes).
+#
+# Structure follows Noether's recipes (recipes/heat_transfer/configs/train_simshift_heatsink.yaml
+# and recipes/aero_cfd/configs/model/ab_upt.yaml). Project parameters (sizes, epochs, paths,
+# seed) are NOT duplicated here: `elasticity_abupt.train` fills the `params` node from
+# config/config.yaml (+ smoke overlay) and Snakemake, resolves the interpolations with
+# OmegaConf and hands the result to Noether's HydraRunner. The `params` keys are listed
+# in `elasticity_abupt.train.build_params`.
+params: ???
+
+name: abupt-elasticity-seed${params.seed}
+seed: ${params.seed}
+accelerator: ${params.accelerator}
+num_workers: ${params.num_workers}
+output_path: ${params.output_path}
+run_id: ${params.run_id}
+stage_name: train
+store_code_in_output: false
+tracker: disabled  # no wandb; Noether still writes logs and tracker entries to disk
+
+data_specs:
+  position_dim: 2
+  conditioning_dims:
+    traction: 2
+  domains:
+    surface:            # hole-boundary nodes
+      output_dims:
+        hoop_stress: 1
+        von_mises: 1
+    volume:             # all mesh nodes
+      output_dims:
+        displacement: 2
+        von_mises: 1
+
+# Train-split statistics from data/{run}/norm_stats.json (keys follow Noether's convention).
+dataset_normalizers:
+  geometry_position: ${_position_normalizer}
+  surface_position: ${_position_normalizer}
+  volume_position: ${_position_normalizer}
+  surface_hoop_stress: ${_mean_std_normalizer}
+  surface_von_mises: ${_mean_std_normalizer}
+  volume_displacement: ${_mean_std_normalizer}
+  volume_von_mises: ${_mean_std_normalizer}
+  traction: ${_mean_std_normalizer}
+_position_normalizer:
+  kind: noether.data.preprocessors.normalizers.FieldNormalizer
+  strategy: position
+  scale: 1000
+  stat_keys: {min: raw_pos_min, max: raw_pos_max}
+_mean_std_normalizer:
+  kind: noether.data.preprocessors.normalizers.FieldNormalizer
+  strategy: mean_std
+
+pipeline:
+  kind: elasticity_abupt.dataset.ElasticityPipeline
+  data_specs: ${data_specs}
+  num_geometry_points: ${params.num_geometry_points}
+  num_geometry_supernodes: ${params.num_geometry_supernodes}
+  num_surface_anchor_points: ${params.num_surface_anchor_points}
+  num_volume_anchor_points: ${params.num_volume_anchor_points}
+
+eval_pipeline:  # deterministic anchors for validation losses
+  kind: elasticity_abupt.dataset.ElasticityPipeline
+  data_specs: ${data_specs}
+  num_geometry_points: ${params.num_geometry_points}
+  num_geometry_supernodes: ${params.num_geometry_supernodes}
+  num_surface_anchor_points: ${params.num_surface_anchor_points}
+  num_volume_anchor_points: ${params.num_volume_anchor_points}
+  seed: 0
+
+datasets:
+  train:
+    kind: elasticity_abupt.dataset.ElasticityDataset
+    root: ${params.dataset_root}
+    stats_file: ${params.stats_file}
+    split: train
+    pipeline: ${pipeline}
+    dataset_normalizers: ${dataset_normalizers}
+  val:
+    kind: elasticity_abupt.dataset.ElasticityDataset
+    root: ${params.dataset_root}
+    stats_file: ${params.stats_file}
+    split: val
+    pipeline: ${eval_pipeline}
+    dataset_normalizers: ${dataset_normalizers}
+
+model:
+  kind: elasticity_abupt.model.ElasticityABUPT
+  name: ab_upt
+  hidden_dim: ${params.hidden_dim}
+  geometry_depth: ${params.geometry_depth}
+  transformer_block_config:
+    num_heads: ${params.num_heads}
+    mlp_expansion_factor: 4
+    use_rope: true
+  supernode_pooling_config:
+    input_dim: ${data_specs.position_dim}
+    radius: ${params.supernode_radius}
+    input_features_dim: ${params.geometry_features_dim}
+  physics_blocks: ${params.physics_blocks}
+  num_domain_decoder_blocks:
+    surface: ${params.decoder_blocks}
+    volume: ${params.decoder_blocks}
+  optimizer_config: ${optimizer}
+  forward_properties:
+    - geometry_position
+    - geometry_features
+    - geometry_supernode_idx
+    - geometry_batch_idx
+    - surface_anchor_position
+    - volume_anchor_position
+    - traction
+  data_specs: ${data_specs}
+
+optimizer:
+  kind: torch.optim.AdamW
+  lr: ${params.lr}
+  weight_decay: ${params.weight_decay}
+  clip_grad_norm: 1.0
+  schedule_config:
+    kind: noether.core.schedules.LinearWarmupCosineDecaySchedule
+    warmup_percent: 0.05
+    end_value: 1.0e-6
+    max_value: ${optimizer.lr}
+
+trainer:
+  kind: noether.training.trainers.WeightedLossTrainer
+  loss_fn: mse
+  precision: ${params.precision}
+  max_epochs: ${params.max_epochs}
+  effective_batch_size: ${params.batch_size}
+  log_every_n_epochs: 1
+  forward_properties: ${model.forward_properties}
+  target_properties:
+    - surface_hoop_stress_target
+    - surface_von_mises_target
+    - volume_displacement_target
+    - volume_von_mises_target
+  field_weights: ${params.loss_weights}
+  callbacks:
+    - kind: noether.core.callbacks.CheckpointCallback
+      every_n_epochs: ${params.max_epochs}
+      save_weights: false
+      save_latest_weights: true
+      save_latest_optim: false
+    - kind: noether.training.callbacks.OfflineLossCallback
+      batch_size: ${params.batch_size}
+      every_n_epochs: ${params.eval_every_n_epochs}
+      dataset_key: val
+    - kind: noether.core.callbacks.BestCheckpointCallback
+      every_n_epochs: ${params.eval_every_n_epochs}
+      metric_key: loss/val/total
