@@ -221,3 +221,19 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+AGENTS.md
+
+# --- Project-specific -------------------------------------------------------
+# Generated data and run outputs (reproducible via `snakemake`)
+data/
+.snakemake/
+outputs/
+wandb/
+results/*
+!results/figures/
+results/figures/*
+!results/figures/key_uncertainty_vs_error.png
+!results/figures/examples_id_ood.png
+!results/metrics.json
+# Agent worktrees
+.claude/

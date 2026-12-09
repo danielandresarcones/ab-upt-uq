@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "elasticity-abupt"
+version = "0.1.0"
+description = "Uncertainty-aware AB-UPT surrogate for 2D linear elasticity across geometries"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+authors = [{ name = "Daniel Andrés Arcones" }]
+# Runtime dependencies are provided by environment.yml (conda-forge FEniCSx + pip Noether).
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "NPY", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]  # allow greek letters / unicode in docstrings
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B011"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+markers = [
+    "slow: long-running tests (mesh convergence etc.)",
+    "fem: requires dolfinx/gmsh",
+    "noether: requires noether/torch",
+]
