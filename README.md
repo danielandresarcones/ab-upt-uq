@@ -14,8 +14,8 @@ is out of distribution?
 
 *Key figure: per-sample predicted uncertainty (mean nodal std of von Mises) vs. actual
 relative L2 error of von Mises, for the in-distribution test set (circular holes) and the
-held-out elliptical-hole family (OOD). Left: 5-member deep ensemble; right: single AB-UPT
-with a Gaussian-NLL head (baseline).*
+held-out elliptical-hole family (OOD). Left: 5-member AB-UPT deep ensemble; middle: single
+AB-UPT with a Gaussian-NLL head (baseline); right: 5-member Transolver ensemble (baseline).*
 
 ## What is in this repository
 
@@ -24,6 +24,8 @@ with a Gaussian-NLL head (baseline).*
 | FE data | gmsh geometries + FEniCSx (dolfinx 0.10) plane-stress P2 solver, validated before any data is generated | [`geometry.py`](src/elasticity_abupt/geometry.py), [`solver.py`](src/elasticity_abupt/solver.py), [`test_validation.py`](tests/test_validation.py) |
 | Surrogate | AB-UPT from [Noether](https://github.com/Emmi-AI/noether), configured for 2D elasticity (geometry, surface and volume branches; traction as global conditioning) | [`docs/adaptation_plan.md`](docs/adaptation_plan.md), [`configs/noether/`](configs/noether/), [`model.py`](src/elasticity_abupt/model.py) |
 | UQ | 5-seed deep ensemble (main method) vs. a single AB-UPT with a heteroscedastic Gaussian-NLL head (baseline, after Noether's UQ recipe) | [`ensemble.py`](src/elasticity_abupt/ensemble.py), [`nll.py`](src/elasticity_abupt/nll.py) |
+| Baseline surrogate | Transolver from Noether (`AeroTransolver`, comparable parameter count, same data and splits), also as a 5-seed ensemble | [`configs/noether/transolver_elasticity.yaml`](configs/noether/transolver_elasticity.yaml), [`train.py`](src/elasticity_abupt/train.py) |
+| Physics residual | label-free error indicator ‖K û − f‖ / ‖f‖ from each sample's stored FE system, prediction mapped into the P2 space by dolfinx interpolation | [`system.py`](src/elasticity_abupt/system.py) |
 | Evaluation | method-agnostic accuracy, QoI and uncertainty-quality metrics; figures; tables | [`evaluate.py`](src/elasticity_abupt/evaluate.py), [`metrics.py`](src/elasticity_abupt/metrics.py) |
 | Orchestration | everything is a Snakemake rule; all parameters in [`config/config.yaml`](config/config.yaml) | [`workflow/`](workflow/) |
 
@@ -66,8 +68,16 @@ Interfaces between stages (HDF5 layouts, splits, prediction files) are specified
   K anchor subsets (law of total variance). Noether's `recipes/uncertainty_quantification`
   is only on Noether's development branch and does not accept our conditioning input, so
   this is our own implementation of the same approach on top of the released Noether.
+* **Transolver ensemble** (baseline surrogate): Noether's `AeroTransolver` with a
+  parameter count comparable to the AB-UPT, trained on the same data and splits with the
+  same seeds. Transolver has no global-conditioning input, so the normalised traction is
+  broadcast to every point as an extra feature (along with boundary type and normal).
 * **Per-sample uncertainty scores**: mean nodal std of von Mises (primary), max nodal std,
   and a load-normalised score (mean std / mean predicted von Mises). All are label-free.
+* **Physics residual** (label-free, no ensemble needed): for every sample the assembled
+  P2 stiffness matrix K (Dirichlet rows applied) and load vector f are stored; the
+  predicted mean displacement is mapped into the FE space with dolfinx interpolation and
+  scored by ‖K û − f‖ / ‖f‖. The FE solution itself gives a residual at round-off level.
 
 ## Pipeline
 
@@ -77,6 +87,7 @@ flowchart LR
     subgraph data [FE data: FEniCSx + gmsh]
         val[validate_fe<br/>Kirsch, convergence, uniform stress] --> gen[generate_sample<br/>A, B, C families]
         gen --> splits[make_splits<br/>ID 80/10/10, OOD = C]
+        gen --> sys[assemble_system<br/>K, f per sample]
     end
     subgraph surrogate [AB-UPT with Noether]
         export[export<br/>Noether dataset + train-only norm stats]
@@ -84,15 +95,22 @@ flowchart LR
         train --> pred[predict_member<br/>all nodes]
         export --> tnll[train_nll]
         tnll --> pnll[predict_nll<br/>K anchor passes]
+        export --> ttr[train_transolver x 5 seeds]
+        ttr --> ptr[predict_transolver]
     end
     subgraph uq [Evaluation]
         agg[aggregate_ensemble<br/>mean, std]
+        res[physics_residual<br/>K û - f]
         ev[evaluate<br/>metrics.json, figures]
     end
     gen --> export
     splits --> export
     pred --> agg --> ev
+    ptr --> agg
     pnll --> ev
+    sys --> res
+    agg --> res --> ev
+    pnll --> res
     ev --> promote[promote_results] --> readme[update_readme]
 ```
 
@@ -161,6 +179,11 @@ Run `full`, ensemble seeds [0, 1, 2, 3, 4], ID split `test`, OOD split `ood`. No
 
 ![ID and OOD example: true field, ensemble mean, absolute error, ensemble std](results/figures/examples_id_ood.png)
 
+![Ensemble std vs. physics residual as predictors of the error](results/figures/residual_vs_std.png)
+
+*Label-free error predictors for the AB-UPT ensemble: ensemble std, load-normalised
+std, and the FE residual ‖K û − f‖ / ‖f‖ of the ensemble-mean displacement.*
+
 ### Reading the results
 
 Qualitative reading of the tables and figures above; every number is in the tables.
@@ -180,9 +203,25 @@ Qualitative reading of the tables and figures above; every number is in the tabl
   hoop stress at the hole: the members agree on a wrong answer at the ellipse tips.
 * **The Gaussian-NLL baseline does not flag the shift.** It is less accurate than the
   ensemble mean, its intervals are wide in distribution (coverage above nominal), and
-  none of its uncertainty scores separates OOD from ID (AUROC below 0.5: the OOD samples
-  get *less* uncertainty). A plausible reason is that the aleatoric head learns the
-  error levels of the training geometries, which carries no information about novel ones.
+  none of its uncertainty scores separates OOD from ID better than chance (for the raw
+  std the OOD samples even get *less* uncertainty). A plausible reason is that the
+  aleatoric head learns the error levels of the training geometries, which carries no
+  information about novel ones.
+* **AB-UPT beats a matched Transolver in distribution.** With a comparable parameter
+  count and the same data, the Transolver ensemble is clearly less accurate on the ID test
+  set for every field. Its OOD errors are similar to its ID errors for von Mises, and on
+  some OOD QoIs (location and value of the von Mises maximum) it is better than the
+  AB-UPT ensemble; its ID/OOD gap is small mainly because its ID error is large. Its
+  ensemble spread ranks errors less well, under-covers already in distribution, and does
+  not separate OOD from ID.
+* **The physics residual is not a useful error indicator here.** ‖K û − f‖ / ‖f‖ is
+  far above one for every method although the displacement errors are 15 % or less:
+  K amplifies small-scale roughness of the predicted field, so the residual measures
+  roughness rather than the smooth, geometry-driven error that dominates OOD. It ranks
+  errors moderately within the ID test set but hardly at all on OOD samples; its AUROC is
+  below 0.5 for all methods (OOD predictions are, if anything, smoother). The ensemble
+  std, in particular its load-normalised version, is the better label-free signal in this
+  setting.
 
 ## Limitations
 
@@ -193,7 +232,12 @@ Qualitative reading of the tables and figures above; every number is in the tabl
   ensemble seeds; no confidence intervals over repeated runs.
 * **Baseline not tuned.** The Gaussian-NLL head uses recipe defaults and β = 0.5 without a
   sweep; a tuned baseline could do better. The baseline is also a single model, so its
-  accuracy is compared with a 5-model ensemble mean.
+  accuracy is compared with a 5-model ensemble mean. The Transolver baseline is likewise
+  untuned (matched parameter count, AB-UPT training settings).
+* **Residual in the algebraic ℓ2 norm.** The physics residual uses the plain
+  ‖K û − f‖ of the assembled system, which weights high-frequency error components most;
+  a dual-norm (energy) residual would estimate the error properly but needs a solve
+  with K, i.e. costs as much as the FE solution.
 * **Uncertainty scores are summaries.** Per-sample scores average nodal std over the whole
   plate; the most important failures (stress concentrations at the hole) are local.
 * **Boundary conditions deviate from a single pinned support** (parabolic left-edge shear,
@@ -208,9 +252,8 @@ Qualitative reading of the tables and figures above; every number is in the tabl
 * **Scaling study**: model size x data size, to separate under-fitting from genuine OOD error.
 * **Multi-GPU runs** with Noether's distributed/SLURM launchers for larger ensembles.
 * **3D problems**: solid parts with holes and fillets; AB-UPT's native setting.
-* **Physics-informed error indicators**: residual of the FE equations at the predicted
-  displacement (||K û - f|| / ||f||) and PINO-style model-discrepancy terms, as label-free
-  alternatives to ensemble spread.
+* **Physics-informed training**: use the FE residual (here only an a-posteriori
+  indicator) as a training loss or PINO-style model-discrepancy term.
 
 ## Development
 
