@@ -104,7 +104,10 @@ with `.../mean` and `.../std` datasets per field (e.g. `volume/von_mises/mean`,
 
 * `method = ensemble` (main method): deep ensemble over `config.ensemble.seeds`,
   aggregated from §5 member predictions.
-* `method = uq_recipe` (baseline, planned): single AB-UPT trained as in Noether's
-  `recipes/uncertainty_quantification` (aleatoric heads + anchor-resampling spread).
+* `method = gaussian_nll` (baseline): single AB-UPT with a Gaussian mean + log-variance
+  head, trained with beta-NLL following Noether's `recipes/uncertainty_quantification`
+  (our implementation, `elasticity_abupt.nll`); std combines aleatoric variance and the
+  spread over K anchor subsets. Extra datasets `{field}/std_aleatoric` and
+  `{field}/std_anchor` hold the two components.
 
 A sentinel `results/{run}/methods/{method}/done.txt` marks a complete method output.

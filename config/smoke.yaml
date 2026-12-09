@@ -29,5 +29,9 @@ training:
   num_workers: 0
   query_chunk_size: 512
 
+gaussian_nll:
+  warmup_epochs_mse_only: 1
+  num_anchor_passes: 2
+
 ensemble:
   seeds: [0, 1]

@@ -7,13 +7,22 @@ Inference follows AB-UPT's anchor/query scheme (as in the aero recipe's
 its own position, the anchors, the geometry and the load; meshes with more nodes than
 anchors are handled naturally. Predictions are de-normalised with the dataset's own
 normalisers and written in the raw node order.
+
+Two output modes:
+
+* ``member`` (ensemble members): one pass, contract §5 prediction file.
+* ``method`` (``gaussian_nll`` baseline, see :mod:`elasticity_abupt.nll`): ``K`` passes
+  with different anchor subsets of ``anchor_fraction`` x the training anchor count; the
+  model's ``{field}_logvar`` outputs are turned into physical variances and combined by
+  the law of total variance; contract §7 method file (mean, std) plus the aleatoric and
+  anchor-resampling std components as extra datasets.
 """
 
 from __future__ import annotations
 
 import math
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import h5py
 import numpy as np
@@ -22,7 +31,8 @@ from noether.core.callbacks.periodic import PeriodicDataIteratorCallback
 from noether.core.schemas.callbacks import PeriodicDataIteratorCallbackConfig
 from pydantic import Field
 
-from elasticity_abupt.uq_io import FIELDS, family_of
+from elasticity_abupt.nll import combine_passes, logvar_key
+from elasticity_abupt.uq_io import FIELDS, UQPrediction, family_of, write_method_output
 
 # model output key -> HDF5 dataset path in the prediction file (contract §5)
 OUTPUT_PATHS = {path.replace("/", "_"): path for path in FIELDS}
@@ -51,6 +61,14 @@ class PredictionWriterCallbackConfig(PeriodicDataIteratorCallbackConfig):
     """Seed of the anchor subsets (sample index is added)."""
     forward_properties: list[str]
     """Batch keys forwarded to the model besides anchors/queries."""
+    output_format: Literal["member", "method"] = "member"
+    """``member``: §5 file, one pass. ``method``: §7 file from K Gaussian-head passes."""
+    method_name: str = "gaussian_nll"
+    """Method name stored in §7 files (``method`` mode)."""
+    num_anchor_passes: int = Field(1, ge=1)
+    """Number of anchor subsets K (``method`` mode)."""
+    anchor_fraction: float = Field(1.0, gt=0.0, le=1.0)
+    """Anchors per pass as a fraction of the training anchor count (``method`` mode)."""
 
 
 def select_anchor_indices(
@@ -129,28 +147,87 @@ class PredictionWriterCallback(PeriodicDataIteratorCallback):
         self._counter += 1
         sample_id = self.dataset.sample_ids[index]
         generator = torch.Generator().manual_seed(self.cfg.anchor_seed + index)
-        n_anchors = {"surface": self.cfg.num_surface_anchors, "volume": self.cfg.num_volume_anchors}
-        base = {k: batch[k] for k in self.cfg.forward_properties if k in batch}
-        queries: dict[str, torch.Tensor] = {}
-        for domain in DOMAINS:
-            positions = batch[f"{domain}_anchor_position"]  # all nodes (inference pipeline)
-            idx = select_anchor_indices(positions.shape[1], n_anchors[domain], generator)
-            base[f"{domain}_anchor_position"] = positions[:, idx.to(positions.device)]
-            queries[domain] = positions
-        preds = chunked_query_inference(
-            trainer_model, base, queries, self.cfg.query_chunk_size, self.trainer.autocast_context
-        )
-        arrays = {
-            key: self.dataset.denormalize(key, preds[key][0]).cpu().numpy() for key in OUTPUT_PATHS
-        }
         attrs = {
             "sample_id": sample_id,
             "family": family_of(sample_id),
             "seed": self.cfg.member_seed,
             "split": self.cfg.split_name,
         }
-        write_prediction_file(Path(self.cfg.output_dir) / f"{sample_id}.h5", arrays, attrs)
+        if self.cfg.output_format == "member":
+            preds = self._predict_pass(batch, trainer_model, generator, fraction=1.0)
+            arrays = {key: self._denorm(key, preds[key]) for key in OUTPUT_PATHS}
+            write_prediction_file(Path(self.cfg.output_dir) / f"{sample_id}.h5", arrays, attrs)
+        else:
+            self._write_method_file(batch, trainer_model, generator, sample_id, attrs)
         return {"num_written": torch.ones(1)}
+
+    def _predict_pass(
+        self,
+        batch: dict[str, torch.Tensor],
+        model: torch.nn.Module,
+        generator: torch.Generator,
+        fraction: float,
+    ) -> dict[str, torch.Tensor]:
+        """One inference pass with a random anchor subset; normalised outputs (N, d)."""
+        n_anchors = {"surface": self.cfg.num_surface_anchors, "volume": self.cfg.num_volume_anchors}
+        base = {k: batch[k] for k in self.cfg.forward_properties if k in batch}
+        queries: dict[str, torch.Tensor] = {}
+        for domain in DOMAINS:
+            positions = batch[f"{domain}_anchor_position"]  # all nodes (inference pipeline)
+            count = max(1, round(fraction * n_anchors[domain]))
+            idx = select_anchor_indices(positions.shape[1], count, generator)
+            base[f"{domain}_anchor_position"] = positions[:, idx.to(positions.device)]
+            queries[domain] = positions
+        preds = chunked_query_inference(
+            model, base, queries, self.cfg.query_chunk_size, self.trainer.autocast_context
+        )
+        return {key: value[0] for key, value in preds.items()}
+
+    def _denorm(self, key: str, value: torch.Tensor) -> np.ndarray:
+        """De-normalise a normalised field to physical units."""
+        return self.dataset.denormalize(key, value).cpu().numpy()
+
+    def _denorm_std(self, key: str, std: torch.Tensor) -> np.ndarray:
+        """Physical std from a normalised std (normalisers are affine: scale only)."""
+        zero = torch.zeros_like(std)
+        return self._denorm(key, std) - self._denorm(key, zero)
+
+    def _write_method_file(
+        self,
+        batch: dict[str, torch.Tensor],
+        model: torch.nn.Module,
+        generator: torch.Generator,
+        sample_id: str,
+        attrs: dict[str, Any],
+    ) -> None:
+        """K Gaussian-head passes -> §7 file (mean, total std, std components)."""
+        means: dict[str, list[np.ndarray]] = {key: [] for key in OUTPUT_PATHS}
+        variances: dict[str, list[np.ndarray]] = {key: [] for key in OUTPUT_PATHS}
+        for _ in range(self.cfg.num_anchor_passes):
+            preds = self._predict_pass(batch, model, generator, self.cfg.anchor_fraction)
+            for key in OUTPUT_PATHS:
+                means[key].append(self._denorm(key, preds[key]))
+                std_norm = torch.exp(0.5 * preds[logvar_key(key)])
+                variances[key].append(self._denorm_std(key, std_norm) ** 2)
+        mean, std, extra = {}, {}, {}
+        for key, path in OUTPUT_PATHS.items():
+            mu, s_tot, s_ale, s_anc = combine_passes(means[key], variances[key])
+            squeeze = (lambda a: a[:, 0]) if mu.shape[1] == 1 else (lambda a: a)
+            mean[path], std[path] = squeeze(mu), squeeze(s_tot)
+            extra[f"{path}/std_aleatoric"] = squeeze(s_ale)
+            extra[f"{path}/std_anchor"] = squeeze(s_anc)
+        prediction = UQPrediction(sample_id, self.cfg.split_name, self.cfg.method_name, mean, std)
+        method_attrs = {
+            "family": attrs["family"],
+            "seed": attrs["seed"],
+            "num_anchor_passes": self.cfg.num_anchor_passes,
+            "anchor_fraction": self.cfg.anchor_fraction,
+        }
+        path = Path(self.cfg.output_dir) / f"{sample_id}.h5"
+        write_method_output(path, prediction, extra_attrs=method_attrs)
+        with h5py.File(path, "a") as f:
+            for name, value in extra.items():
+                f[name] = value.astype(np.float64)
 
     def process_results(self, results: Any, **_: Any) -> None:
         """Log how many files were written."""

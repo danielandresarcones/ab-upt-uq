@@ -3,7 +3,7 @@
 # Members (train.smk `predict_member`) -> methods/ensemble (contract §7) -> metrics.json
 # + figures. Every method listed in config.evaluation.methods is evaluated identically;
 # methods other than `ensemble` must provide their own rule producing
-# `{RESULTS}/methods/{method}/done.txt` (e.g. the planned `uq_recipe` baseline).
+# `{RESULTS}/methods/{method}/done.txt` (e.g. `gaussian_nll`, train.smk).
 
 EVAL = config["evaluation"]
 ENSEMBLE_SEEDS = config["ensemble"]["seeds"]

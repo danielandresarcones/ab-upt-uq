@@ -7,6 +7,11 @@ subsampling, deterministic geometry sampling) and our
 mechanism as ``noether-eval``. Writes
 ``{results}/predictions/seed{seed}/{split}/{sample_id}.h5`` and, once every split is
 done, the sentinel ``{results}/predictions/seed{seed}/done.txt``.
+
+``--variant nll`` predicts with the Gaussian-NLL baseline instead and writes contract §7
+method files ``{results}/methods/gaussian_nll/{split}/{sample_id}.h5`` (K anchor-subset
+passes, see :mod:`elasticity_abupt.callbacks`) and the sentinel
+``{results}/methods/gaussian_nll/done.txt``.
 """
 
 from __future__ import annotations
@@ -19,11 +24,16 @@ from pathlib import Path
 from typing import Any
 
 from elasticity_abupt.train import (
+    VARIANTS,
     add_project_args,
+    apply_variant,
     build_params,
     project_from_args,
     resolve_experiment,
+    run_id_for,
 )
+
+NLL_METHOD = "gaussian_nll"
 
 STAGE_PREDICT = "predict"
 
@@ -35,6 +45,7 @@ def build_predict_config(
     predictions_dir: Path,
     checkpoint: str,
     query_chunk_size: int,
+    method_options: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Turn a resolved training config into an inference config for ``splits``."""
     config = dict(train_config)
@@ -59,6 +70,7 @@ def build_predict_config(
             "query_chunk_size": query_chunk_size,
             "anchor_seed": 0,
             "forward_properties": [k for k in model_inputs if not k.endswith("_anchor_position")],
+            **(method_options or {}),
         }
         for split in splits
     ]
@@ -81,27 +93,41 @@ def predict_member(
     results_dir: Path,
     seed: int,
     splits: Sequence[str],
+    variant: str = "member",
 ) -> Path:
-    """Run inference for one member on ``splits``; returns the sentinel path."""
+    """Run inference for one run on ``splits``; returns the sentinel path."""
     from noether.core.distributed.utils import accelerator_to_device
     from noether.core.schemas.schema import ConfigSchema
     from noether.inference.runners.inference_runner import InferenceRunner
 
     training = project["training"]
     params = build_params(project, data_dir, models_dir, seed)
-    predictions_dir = Path(results_dir) / "predictions" / f"seed{seed}"
+    params["run_id"] = run_id_for(variant, seed)
+    method_options = None
+    if variant == "nll":
+        nll = project["gaussian_nll"]
+        predictions_dir = Path(results_dir) / "methods" / NLL_METHOD
+        method_options = {
+            "output_format": "method",
+            "method_name": NLL_METHOD,
+            "num_anchor_passes": int(nll["num_anchor_passes"]),
+            "anchor_fraction": float(nll["anchor_fraction"]),
+        }
+    else:
+        predictions_dir = Path(results_dir) / "predictions" / f"seed{seed}"
     if predictions_dir.exists():
         shutil.rmtree(predictions_dir)
     stage_dir = Path(models_dir) / params["run_id"] / STAGE_PREDICT
     if stage_dir.exists():
         shutil.rmtree(stage_dir)
     config = build_predict_config(
-        resolve_experiment(experiment, params),
+        apply_variant(resolve_experiment(experiment, params), variant, project),
         params,
         splits,
         predictions_dir,
         checkpoint=str(training["checkpoint"]),
         query_chunk_size=int(training["query_chunk_size"]),
+        method_options=method_options,
     )
     device = accelerator_to_device(params["accelerator"])
     InferenceRunner.main(device=device, config=ConfigSchema(**config))
@@ -111,7 +137,7 @@ def predict_member(
     if written != expected:
         raise RuntimeError(f"incomplete predictions for seed {seed}: {written} != {expected}")
     sentinel = predictions_dir / "done.txt"
-    sentinel.write_text(json.dumps({"seed": seed, "files": written}) + "\n")
+    sentinel.write_text(json.dumps({"seed": seed, "variant": variant, "files": written}) + "\n")
     return sentinel
 
 
@@ -127,6 +153,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--results-dir", type=Path, required=True)
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--splits", nargs="+", default=["val", "test", "ood"])
+    parser.add_argument("--variant", choices=VARIANTS, default="member")
     args = parser.parse_args(argv)
     sentinel = predict_member(
         project_from_args(args),
@@ -136,6 +163,7 @@ def main(argv: list[str] | None = None) -> None:
         args.results_dir,
         args.seed,
         args.splits,
+        args.variant,
     )
     print(f"predictions done: {sentinel}")
 
