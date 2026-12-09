@@ -9,15 +9,19 @@ ground truth is read from the §1 raw files. For each method and for the ID spli
   summarised by mean/median/min/max;
 * engineering QoIs: relative error of the max (volume) von Mises, distance between the
   predicted and true argmax locations, relative error of the peak ``|hoop stress|``;
-* two per-sample uncertainty scores from the predicted von Mises std on all volume
-  nodes: ``mean_std_von_mises`` (the primary score) and ``max_std_von_mises``;
+* three per-sample uncertainty scores from the predicted von Mises std on all volume
+  nodes: ``mean_std_von_mises`` (the primary score, project spec), ``max_std_von_mises``
+  and the load-normalised ``rel_mean_std_von_mises`` = mean std / mean |predicted von
+  Mises| (label-free: uses predictions only; removes the scaling of the std with the
+  load magnitude, since the error it is compared with is relative);
 * Spearman rho between each uncertainty score and the per-sample error
   (= relative L2 of volume von Mises), per split and pooled over ID + OOD;
 * node-level empirical coverage of ``mean +/- k std`` per field (pooled over nodes,
   components and samples), with the Gaussian nominal value for reference;
 * AUROC of each uncertainty score for separating ID (negative) from OOD (positive).
 
-Figures: ``key_uncertainty_vs_error`` (one panel per method) and ``examples_id_ood``
+Figures: ``key_uncertainty_vs_error`` (one panel per method, primary score),
+``key_uncertainty_vs_error_normalised`` (same, load-normalised score) and ``examples_id_ood``
 (primary = first method; further methods get ``examples_id_ood_{method}``). The example
 samples are the ones with the median per-sample von Mises error of the *primary*
 method in each split (lower median for an even count), reused for all methods.
@@ -54,7 +58,22 @@ from elasticity_abupt.uq_io import (
 #: Per-sample error used for the uncertainty-error correlation and example selection.
 ERROR_FIELD = "volume/von_mises"
 #: Per-sample uncertainty scores (primary first).
-UNCERTAINTY_SCORES: tuple[str, ...] = ("mean_std_von_mises", "max_std_von_mises")
+UNCERTAINTY_SCORES: tuple[str, ...] = (
+    "mean_std_von_mises",
+    "max_std_von_mises",
+    "rel_mean_std_von_mises",
+)
+#: Key-figure file stem and x-axis label per plotted score.
+SCORE_FIGURES: dict[str, tuple[str, str]] = {
+    "mean_std_von_mises": (
+        "key_uncertainty_vs_error",
+        "Predicted uncertainty: mean nodal std of von Mises",
+    ),
+    "rel_mean_std_von_mises": (
+        "key_uncertainty_vs_error_normalised",
+        "Load-normalised uncertainty: mean std / mean predicted von Mises",
+    ),
+}
 QOIS: tuple[str, ...] = ("max_von_mises_rel_error", "argmax_distance", "peak_hoop_rel_error")
 
 DEFINITIONS: dict[str, str] = {
@@ -66,6 +85,10 @@ DEFINITIONS: dict[str, str] = {
     "hole-boundary nodes",
     "mean_std_von_mises": "mean over volume nodes of the predicted von Mises std",
     "max_std_von_mises": "max over volume nodes of the predicted von Mises std",
+    "rel_mean_std_von_mises": (
+        "mean over volume nodes of the predicted von Mises std divided by the mean over "
+        "volume nodes of |predicted mean von Mises| (label-free, load-normalised)"
+    ),
     "spearman": "Spearman rho(uncertainty score, rel_l2 of volume von Mises) across samples",
     "coverage": "fraction of nodal values (all nodes, components, samples of a split) with "
     "|true - mean| <= k * std",
@@ -99,12 +122,19 @@ class SampleResult:
         return row
 
 
-def uncertainty_scores(std_von_mises: np.ndarray) -> dict[str, float]:
-    """Per-sample uncertainty scores from the nodal von Mises std (volume nodes)."""
+def uncertainty_scores(std_von_mises: np.ndarray, mean_von_mises: np.ndarray) -> dict[str, float]:
+    """Per-sample uncertainty scores from the nodal von Mises std and predicted mean.
+
+    Only predictions are used (no ground truth), so every score is available at
+    deployment time. The load-normalised score is ``nan`` if the predicted field is zero.
+    """
     std_von_mises = np.asarray(std_von_mises, dtype=float)
+    scale = float(np.mean(np.abs(np.asarray(mean_von_mises, dtype=float))))
+    mean_std = float(np.mean(std_von_mises))
     return {
-        "mean_std_von_mises": float(np.mean(std_von_mises)),
+        "mean_std_von_mises": mean_std,
         "max_std_von_mises": float(np.max(std_von_mises)),
+        "rel_mean_std_von_mises": mean_std / scale if scale > 0 else float("nan"),
     }
 
 
@@ -127,7 +157,7 @@ def evaluate_sample(gt: GroundTruth, pred: UQPrediction, k: float) -> SampleResu
         split=pred.split,
         rel_l2={n: metrics.relative_l2(mean[n], true[n]) for n in FIELDS},
         qoi=qoi,
-        uncertainty=uncertainty_scores(std[vm]),
+        uncertainty=uncertainty_scores(std[vm], mean[vm]),
         coverage={n: metrics.coverage_count(true[n], mean[n], std[n], k) for n in FIELDS},
     )
 
@@ -282,6 +312,32 @@ def run_evaluation(cfg: EvaluationConfig) -> dict[str, object]:
     return out
 
 
+def _scatter_panel(
+    cfg: EvaluationConfig,
+    method: str,
+    results: tuple[list[SampleResult], list[SampleResult]],
+    summary: dict,
+    score: str,
+) -> plotting.ScatterPanel:
+    """One key-figure panel (ID and OOD groups) for ``method`` and uncertainty ``score``."""
+    id_res, ood_res = results
+    groups = {
+        key: plotting.ScatterGroup(
+            label=label,
+            uncertainty=_array(res, lambda r, s=score: r.uncertainty[s]),
+            error=_array(res, lambda r: r.error),
+            rho=summary["splits"][key]["spearman"][score],
+        )
+        for key, label, res in (
+            ("id", f"ID ({cfg.id_split})", id_res),
+            ("ood", "OOD", ood_res),
+        )
+    }
+    return plotting.ScatterPanel(
+        method, groups, summary["pooled"]["spearman"][score], summary["auroc_id_vs_ood"][score]
+    )
+
+
 def make_figures(
     cfg: EvaluationConfig,
     per_method: dict[str, tuple[list[SampleResult], list[SampleResult]]],
@@ -289,31 +345,12 @@ def make_figures(
 ) -> dict[str, str]:
     """Write the key figure and example figures; return the chosen example sample ids."""
     fig_dir = Path(cfg.results_dir) / "figures"
-    panels = []
-    for method, (id_res, ood_res) in per_method.items():
-        summary = summaries[method]
-        score = UNCERTAINTY_SCORES[0]
-        groups = {
-            key: plotting.ScatterGroup(
-                label=label,
-                uncertainty=_array(res, lambda r, s=score: r.uncertainty[s]),
-                error=_array(res, lambda r: r.error),
-                rho=summary["splits"][key]["spearman"][score],
-            )
-            for key, label, res in (
-                ("id", f"ID ({cfg.id_split})", id_res),
-                ("ood", "OOD", ood_res),
-            )
-        }
-        panels.append(
-            plotting.ScatterPanel(
-                method,
-                groups,
-                summary["pooled"]["spearman"][score],
-                summary["auroc_id_vs_ood"][score],
-            )
-        )
-    plotting.plot_uncertainty_vs_error(panels, fig_dir / "key_uncertainty_vs_error")
+    for score, (stem, x_label) in SCORE_FIGURES.items():
+        panels = [
+            _scatter_panel(cfg, method, results, summaries[method], score)
+            for method, results in per_method.items()
+        ]
+        plotting.plot_uncertainty_vs_error(panels, fig_dir / stem, x_label=x_label)
 
     primary = cfg.methods[0]
     examples = {

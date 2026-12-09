@@ -9,7 +9,12 @@ EVAL = config["evaluation"]
 ENSEMBLE_SEEDS = config["ensemble"]["seeds"]
 EVAL_METHODS = EVAL["methods"]
 EVAL_SPLITS = [EVAL["id_split"], EVAL["ood_split"]]
-KEY_FIGURES = ["key_uncertainty_vs_error", "examples_id_ood"]
+KEY_FIGURES = [
+    "key_uncertainty_vs_error",
+    "key_uncertainty_vs_error_normalised",
+    "examples_id_ood",
+]
+PROMOTED_FIGURES = KEY_FIGURES + [f"examples_id_ood_{m}" for m in EVAL_METHODS[1:]]
 # Promoted (git-tracked) results always come from the full run, never from smoke.
 PROMOTE_FROM = "results/full"
 
@@ -83,11 +88,11 @@ rule promote_results:
     input:
         metrics=f"{PROMOTE_FROM}/metrics.json",
         table=f"{PROMOTE_FROM}/results_table.md",
-        figures=expand(f"{PROMOTE_FROM}/figures/{{name}}.png", name=KEY_FIGURES),
+        figures=expand(f"{PROMOTE_FROM}/figures/{{name}}.png", name=PROMOTED_FIGURES),
     output:
         metrics="results/metrics.json",
         table="results/results_table.md",
-        figures=expand("results/figures/{name}.png", name=KEY_FIGURES),
+        figures=expand("results/figures/{name}.png", name=PROMOTED_FIGURES),
     shell:
         "cp {input.metrics} {output.metrics} && cp {input.table} {output.table}"
         " && for f in {input.figures}; do cp $f results/figures/; done"

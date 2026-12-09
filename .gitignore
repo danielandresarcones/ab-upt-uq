@@ -233,6 +233,8 @@ results/*
 !results/figures/
 results/figures/*
 !results/figures/key_uncertainty_vs_error.png
+!results/figures/key_uncertainty_vs_error_normalised.png
+!results/figures/examples_id_ood_gaussian_nll.png
 !results/figures/examples_id_ood.png
 !results/metrics.json
 !results/results_table.md

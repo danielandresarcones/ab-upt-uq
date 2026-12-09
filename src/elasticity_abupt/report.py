@@ -65,10 +65,11 @@ def accuracy_table(metrics: dict) -> list[str]:
 
 
 def uncertainty_table(metrics: dict) -> list[str]:
-    """Per method and split: Spearman rho (both scores) and node-level coverage."""
+    """Per method and split: Spearman rho (all scores) and node-level coverage."""
     k = metrics["coverage_k"]
     header = [
         "Method", "Split", "n", "Spearman ρ (mean std)", "Spearman ρ (max std)",
+        "Spearman ρ (load-norm. std)",
         *(f"coverage ±{fmt(k)}σ {name}" for name in COVERAGE_FIELDS.values()),
     ]  # fmt: skip
     rows = []
@@ -86,6 +87,7 @@ def uncertainty_table(metrics: dict) -> list[str]:
                     str(s["n_samples"]),
                     fmt(s["spearman"]["mean_std_von_mises"], ".2f"),
                     fmt(s["spearman"]["max_std_von_mises"], ".2f"),
+                    fmt(s["spearman"]["rel_mean_std_von_mises"], ".2f"),
                     *coverage,
                 ]
             )
@@ -94,12 +96,13 @@ def uncertainty_table(metrics: dict) -> list[str]:
 
 def auroc_table(metrics: dict) -> list[str]:
     """Per method: AUROC of each uncertainty score for ID-vs-OOD separation."""
-    header = ["Method", "AUROC (mean std)", "AUROC (max std)"]
+    header = ["Method", "AUROC (mean std)", "AUROC (max std)", "AUROC (load-norm. std)"]
     rows = [
         [
             method_label(m),
             fmt(metrics["results"][m]["auroc_id_vs_ood"]["mean_std_von_mises"], ".2f"),
             fmt(metrics["results"][m]["auroc_id_vs_ood"]["max_std_von_mises"], ".2f"),
+            fmt(metrics["results"][m]["auroc_id_vs_ood"]["rel_mean_std_von_mises"], ".2f"),
         ]
         for m in metrics["methods"]
     ]
