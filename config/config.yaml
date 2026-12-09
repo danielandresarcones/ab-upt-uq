@@ -17,6 +17,7 @@ physics:
   poisson_ratio: 0.3
   plane: stress
   element_degree: 2     # P2 Lagrange displacement
+  pin_point: [0.0, 0.0] # node with u_y = 0 (bottom-left corner); left edge has u_x = 0
   traction_x: [0.5, 1.5]   # U(a, b) on the right edge
   traction_y: [-0.3, 0.3]
 
