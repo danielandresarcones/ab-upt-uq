@@ -33,6 +33,7 @@ jobs:
       PIP_INDEX_URL: https://download.pytorch.org/whl/cpu
       PIP_EXTRA_INDEX_URL: https://pypi.org/simple
       CUDA_VISIBLE_DEVICES: ""
+      PYTHONPATH: src   # the package is used from the source tree, not installed
       OMP_NUM_THREADS: "1"
     steps:
       - uses: actions/checkout@v4
