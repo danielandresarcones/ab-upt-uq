@@ -33,6 +33,7 @@ jobs:
       PIP_INDEX_URL: https://download.pytorch.org/whl/cpu
       PIP_EXTRA_INDEX_URL: https://pypi.org/simple
       CUDA_VISIBLE_DEVICES: ""
+      PYTHONPATH: src   # the package is used from the source tree, not installed
       OMP_NUM_THREADS: "1"
     steps:
       - uses: actions/checkout@v4
@@ -43,6 +44,8 @@ jobs:
           cache-environment-key: env-${{ hashFiles('environment.yml') }}
       - name: Unit and validation tests
         run: pytest -q
+      - name: README results block matches results/results_table.md
+        run: python -m elasticity_abupt.readme --readme README.md --table results/results_table.md --check
       - name: Smoke pipeline
         run: snakemake --cores 4 --configfile config/smoke.yaml --printshellcmds
       - name: Upload smoke results
