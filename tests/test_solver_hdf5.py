@@ -139,6 +139,18 @@ def test_fields_consistency(sample) -> None:
     assert pin.size == 1 and abs(u[pin[0], 1]) < 1e-12
 
 
+def test_data_summary(tmp_path) -> None:
+    from elasticity_abupt.data_summary import summarise
+
+    paths = [tmp_path / f"A000{i}.h5" for i in range(2)]
+    for i, p in enumerate(paths):
+        generate(CFG, "A", i, p)
+    s = summarise([str(p) for p in paths], tmp_path / "summary.json")
+    fam = s["families"]["A"]
+    assert fam["n_samples"] == 2 and fam["n_nodes"]["min"] > 0
+    assert 0.0 <= fam["frac_global_max_at_pin"] <= 1.0
+
+
 def test_generation_is_reproducible(tmp_path) -> None:
     a, b = tmp_path / "a.h5", tmp_path / "b.h5"
     generate(CFG, "C", 2, a)
