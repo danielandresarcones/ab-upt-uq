@@ -7,6 +7,10 @@ the anchor counts against the exported data, and hands the resolved config to No
 ``HydraRunner`` (the same entry point ``noether-train`` uses). Members differ only in
 ``seed``.
 
+``--variant transolver`` trains one member of the Transolver baseline ensemble
+(Phase 3b): ``configs/noether/transolver_elasticity.yaml`` with the ``transolver`` config
+section; same data, loss, optimiser and selection; run id ``transolver_seed{seed}``.
+
 ``--variant nll`` trains the single-model Gaussian-NLL baseline instead
 (:mod:`elasticity_abupt.nll`): same experiment, data and model size, plus log-variance
 outputs and the beta-NLL trainer (config section ``gaussian_nll``); run id ``nll``.
@@ -35,7 +39,7 @@ from elasticity_abupt.export import GEOMETRY_FEATURE_DIM
 from elasticity_abupt.nll import add_logvar_outputs
 
 STAGE_TRAIN = "train"
-VARIANTS = ("member", "nll")
+VARIANTS = ("member", "nll", "transolver")
 NLL_RUN_ID = "nll"
 NLL_TRAINER_KEYS = (
     "beta_nll",
@@ -69,7 +73,9 @@ def project_from_args(args: argparse.Namespace) -> dict[str, Any]:
 
 def run_id_for(variant: str, seed: int) -> str:
     """Noether run id (directory under ``models_dir``) of a training run."""
-    return NLL_RUN_ID if variant == "nll" else f"seed{seed}"
+    if variant == "nll":
+        return NLL_RUN_ID
+    return f"transolver_seed{seed}" if variant == "transolver" else f"seed{seed}"
 
 
 def apply_variant(
@@ -78,7 +84,7 @@ def apply_variant(
     """Turn the resolved ensemble-member experiment into the requested variant."""
     if variant not in VARIANTS:
         raise ValueError(f"unknown variant {variant!r}; expected one of {VARIANTS}")
-    if variant == "member":
+    if variant in ("member", "transolver"):
         return config
     nll = project["gaussian_nll"]
     config = dict(config)
@@ -99,11 +105,10 @@ def resolve_accelerator(requested: str) -> str:
     return requested
 
 
-def build_params(
-    project: Mapping[str, Any], data_dir: Path, models_dir: Path, seed: int
+def _common_params(
+    training: Mapping[str, Any], data_dir: Path, models_dir: Path, seed: int
 ) -> dict[str, Any]:
-    """Values for the ``params`` node of the Noether experiment YAML."""
-    model, training = project["model"], project["training"]
+    """``params`` shared by every model: run, data paths and the training recipe."""
     accelerator = resolve_accelerator(training.get("accelerator", "auto"))
     return {
         "seed": int(seed),
@@ -113,6 +118,38 @@ def build_params(
         "run_id": f"seed{seed}",
         "dataset_root": str(Path(data_dir) / "noether"),
         "stats_file": str(Path(data_dir) / "norm_stats.json"),
+        "precision": training["precision_gpu"] if accelerator == "gpu" else "float32",
+        "max_epochs": int(training["max_epochs"]),
+        "batch_size": int(training["batch_size"]),
+        "lr": float(training["lr"]),
+        "weight_decay": float(training["weight_decay"]),
+        "eval_every_n_epochs": int(training["eval_every_n_epochs"]),
+        "loss_weights": {k: float(v) for k, v in training["loss_weights"].items()},
+    }
+
+
+def build_transolver_params(
+    project: Mapping[str, Any], data_dir: Path, models_dir: Path, seed: int
+) -> dict[str, Any]:
+    """``params`` of the Transolver experiment YAML (section ``transolver``)."""
+    model = project["transolver"]
+    return _common_params(project["training"], data_dir, models_dir, seed) | {
+        "run_id": run_id_for("transolver", seed),
+        "hidden_dim": int(model["hidden_dim"]),
+        "depth": int(model["depth"]),
+        "num_heads": int(model["num_heads"]),
+        "num_slices": int(model["num_slices"]),
+        "num_surface_points": int(model["num_surface_points"]),
+        "num_volume_points": int(model["num_volume_points"]),
+    }
+
+
+def build_params(
+    project: Mapping[str, Any], data_dir: Path, models_dir: Path, seed: int
+) -> dict[str, Any]:
+    """Values for the ``params`` node of the AB-UPT experiment YAML."""
+    model = project["model"]
+    return _common_params(project["training"], data_dir, models_dir, seed) | {
         "hidden_dim": int(model["hidden_dim"]),
         "num_heads": int(model["num_heads"]),
         "geometry_depth": int(model["geometry_depth"]),
@@ -124,14 +161,18 @@ def build_params(
         "num_geometry_supernodes": int(model["num_geometry_supernodes"]),
         "num_surface_anchor_points": int(model["num_surface_anchor_points"]),
         "num_volume_anchor_points": int(model["num_volume_anchor_points"]),
-        "precision": training["precision_gpu"] if accelerator == "gpu" else "float32",
-        "max_epochs": int(training["max_epochs"]),
-        "batch_size": int(training["batch_size"]),
-        "lr": float(training["lr"]),
-        "weight_decay": float(training["weight_decay"]),
-        "eval_every_n_epochs": int(training["eval_every_n_epochs"]),
-        "loss_weights": {k: float(v) for k, v in training["loss_weights"].items()},
     }
+
+
+def params_for(
+    variant: str, project: Mapping[str, Any], data_dir: Path, models_dir: Path, seed: int
+) -> dict[str, Any]:
+    """``params`` node for ``variant`` (run id included)."""
+    if variant == "transolver":
+        return build_transolver_params(project, data_dir, models_dir, seed)
+    params = build_params(project, data_dir, models_dir, seed)
+    params["run_id"] = run_id_for(variant, seed)
+    return params
 
 
 def resolve_experiment(experiment: Path, params: Mapping[str, Any]) -> dict[str, Any]:
@@ -156,14 +197,18 @@ def check_anchor_counts(index: Mapping[str, Any], params: Mapping[str, Any]) -> 
     ids = index["splits"]["train"] + index["splits"]["val"]
     counts = [index["counts"][s] for s in ids]
     smallest_boundary = min(c["n_boundary"] for c in counts)
+    smallest_hole = min(c["n_hole"] for c in counts)
+    smallest_nodes = min(c["n_nodes"] for c in counts)
     limits = {
-        "num_surface_anchor_points": ("n_hole", min(c["n_hole"] for c in counts)),
-        "num_volume_anchor_points": ("n_nodes", min(c["n_nodes"] for c in counts)),
+        "num_surface_anchor_points": ("n_hole", smallest_hole),
+        "num_volume_anchor_points": ("n_nodes", smallest_nodes),
         "num_geometry_supernodes": ("n_boundary", smallest_boundary),
         "num_geometry_points": ("n_boundary", smallest_boundary),
+        "num_surface_points": ("n_hole", smallest_hole),  # Transolver
+        "num_volume_points": ("n_nodes", smallest_nodes),  # Transolver
     }
     for key, (count_name, smallest) in limits.items():
-        if params[key] > smallest:
+        if key in params and params[key] > smallest:
             raise ValueError(
                 f"{key}={params[key]} exceeds the smallest {count_name}={smallest} in the "
                 "train/val splits; lower it in config.model (or refine the mesh)."
@@ -172,14 +217,17 @@ def check_anchor_counts(index: Mapping[str, Any], params: Mapping[str, Any]) -> 
 
 def count_parameters(model_config: Mapping[str, Any]) -> int:
     """Number of trainable parameters of the configured model (built on CPU)."""
-    from noether.core.schemas.models import AnchorBranchedUPTConfig
+    fields = {k: v for k, v in model_config.items() if k != "optimizer_config"}
+    if model_config["kind"].endswith("AeroTransolver"):
+        from noether.modeling.models.aerodynamics import AeroTransolver, AeroTransolverConfig
 
-    from elasticity_abupt.model import GeometryFeatureABUPT
+        model: torch.nn.Module = AeroTransolver(model_config=AeroTransolverConfig(**fields))
+    else:
+        from noether.core.schemas.models import AnchorBranchedUPTConfig
 
-    cfg = AnchorBranchedUPTConfig(
-        **{k: v for k, v in model_config.items() if k != "optimizer_config"}
-    )
-    model = GeometryFeatureABUPT(config=cfg)
+        from elasticity_abupt.model import GeometryFeatureABUPT
+
+        model = GeometryFeatureABUPT(config=AnchorBranchedUPTConfig(**fields))
     return sum(p.numel() for p in model.parameters() if p.requires_grad)
 
 
@@ -194,8 +242,7 @@ def train_member(
     """Train one run; returns a summary (also written to ``{run_id}/train_summary.json``)."""
     from noether.training.runners import HydraRunner
 
-    params = build_params(project, data_dir, models_dir, seed)
-    params["run_id"] = run_id_for(variant, seed)
+    params = params_for(variant, project, data_dir, models_dir, seed)
     index = json.loads((Path(data_dir) / "noether" / "index.json").read_text())
     check_anchor_counts(index, params)
     config = apply_variant(resolve_experiment(experiment, params), variant, project)

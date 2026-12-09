@@ -9,7 +9,13 @@
   points and supernodes, sample surface/volume anchors (training) or keep every node
   (inference), rename targets to ``*_target`` and collate.
 
-Both are referenced from the Noether YAML config by import path (``kind:``).
+* :class:`TransolverPipeline` feeds Noether's ``AeroTransolver`` (Phase 3b baseline):
+  point-in/point-out on surface (hole) and volume (all) nodes, with per-point features
+  ``surface_features`` (hole normal + traction) and ``volume_features`` (boundary-type
+  one-hot incl. interior + normal + traction). Transolver has no global conditioning, so
+  the normalised traction is broadcast to every point (the fallback of the adaptation plan).
+
+All are referenced from the Noether YAML config by import path (``kind:``).
 """
 
 from __future__ import annotations
@@ -119,6 +125,21 @@ class ElasticityDataset(Dataset):
         """Applied traction ``(2,)`` (global conditioning)."""
         return sample["traction"]
 
+    def _broadcast_traction(self, idx: int, sample: dict, n_points: int) -> torch.Tensor:
+        """Normalised traction repeated for ``n_points`` points ``(n, 2)``."""
+        traction = self.getitem_traction(idx, sample=sample)
+        return traction.reshape(1, -1).expand(n_points, -1)
+
+    def getitem_surface_features(self, idx: int, *, sample: dict, **_: Any) -> torch.Tensor:
+        """Transolver: hole normal + normalised traction ``(Nh, 4)``."""
+        normals = sample["surface_normals"]
+        return torch.cat([normals, self._broadcast_traction(idx, sample, len(normals))], dim=1)
+
+    def getitem_volume_features(self, idx: int, *, sample: dict, **_: Any) -> torch.Tensor:
+        """Transolver: boundary one-hot (incl. interior) + normal + traction ``(N, 9)``."""
+        nodes = sample["volume_node_features"]
+        return torch.cat([nodes, self._broadcast_traction(idx, sample, len(nodes))], dim=1)
+
 
 class ElasticityPipelineConfig(PipelineConfig):
     """Configuration of :class:`ElasticityPipeline`."""
@@ -204,3 +225,53 @@ class ElasticityPipeline(MultiStagePipeline):
                 item="geometry_supernode_idx", offset_key="geometry_position"
             ),
         ]
+
+
+class TransolverPipelineConfig(PipelineConfig):
+    """Configuration of :class:`TransolverPipeline`."""
+
+    kind: str = "elasticity_abupt.dataset.TransolverPipeline"
+    data_specs: ModelDataSpecs
+    num_surface_points: int | None = None
+    """Surface points per training sample. ``None`` keeps every hole node (inference)."""
+    num_volume_points: int | None = None
+    """Volume points per training sample. ``None`` keeps every node (inference)."""
+    seed: int | None = None
+    """Seed for deterministic sampling (evaluation); ``None`` = fresh samples each epoch."""
+
+
+class TransolverPipeline(MultiStagePipeline):
+    """Point subsampling + collation for Transolver (positions, features, targets)."""
+
+    def __init__(self, pipeline_config: TransolverPipelineConfig, **kwargs: Any) -> None:
+        self.cfg = pipeline_config
+        self.targets = {
+            domain: [f"{domain}_{field}" for field in spec.output_dims.root]
+            for domain, spec in pipeline_config.data_specs.domains.items()
+        }
+        super().__init__(
+            sample_processors=self._sample_processors(),
+            collators=[DefaultCollator(items=self._items())],
+            **kwargs,
+        )
+
+    def _sample_processors(self) -> list[SampleProcessor]:
+        num_points = {"surface": self.cfg.num_surface_points, "volume": self.cfg.num_volume_points}
+        processors: list[SampleProcessor] = []
+        for offset, (domain, targets) in enumerate(self.targets.items()):
+            if num_points.get(domain):
+                processors.append(
+                    PointSamplingSampleProcessor(
+                        items={f"{domain}_position", f"{domain}_features", *targets},
+                        num_points=int(num_points[domain]),  # type: ignore[arg-type]
+                        seed=None if self.cfg.seed is None else self.cfg.seed + offset,
+                    )
+                )
+            processors.append(
+                RenameKeysSampleProcessor(key_map={t: f"{t}_target" for t in targets})
+            )
+        return processors
+
+    def _items(self) -> list[str]:
+        items = [f"{d}_{kind}" for d in self.targets for kind in ("position", "features")]
+        return items + [f"{t}_target" for targets in self.targets.values() for t in targets]

@@ -38,6 +38,7 @@ GROUP_STYLE: dict[str, dict[str, object]] = {
 METHOD_LABELS: dict[str, str] = {
     "ensemble": "Deep ensemble",
     "gaussian_nll": "Gaussian-NLL head (baseline)",
+    "transolver_ensemble": "Transolver ensemble (baseline)",
 }
 
 RC_PARAMS: dict[str, object] = {

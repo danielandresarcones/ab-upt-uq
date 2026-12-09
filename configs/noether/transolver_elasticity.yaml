@@ -1,0 +1,142 @@
+# Noether experiment config: Transolver baseline on 2D plane-stress elasticity (Phase 3b).
+#
+# Same data, splits, normalisation, loss, optimiser, schedule, validation and checkpoint
+# selection as configs/noether/abupt_elasticity.yaml; only the model and the data
+# pipeline differ. Model: Noether's AeroTransolver (as in recipes/aero_cfd
+# configs/model/transolver.yaml). Transolver is point-in/point-out without global
+# conditioning, so the traction is broadcast as a per-point feature (see
+# elasticity_abupt.dataset). `params` is filled by elasticity_abupt.train
+# (build_transolver_params).
+params: ???
+
+name: transolver-elasticity-seed${params.seed}
+seed: ${params.seed}
+accelerator: ${params.accelerator}
+num_workers: ${params.num_workers}
+output_path: ${params.output_path}
+run_id: ${params.run_id}
+stage_name: train
+store_code_in_output: false
+tracker: disabled  # no wandb; Noether still writes logs and tracker entries to disk
+
+data_specs:
+  position_dim: 2
+  use_physics_features: true
+  domains:
+    surface:            # hole-boundary nodes
+      output_dims:
+        hoop_stress: 1
+        von_mises: 1
+      feature_dim:
+        surface_features: 4   # hole normal (2) + traction (2)
+    volume:             # all mesh nodes
+      output_dims:
+        displacement: 2
+        von_mises: 1
+      feature_dim:
+        volume_features: 9    # one-hot (interior + 4 boundary types) + normal (2) + traction (2)
+
+# Train-split statistics from data/{run}/norm_stats.json (keys follow Noether's convention).
+dataset_normalizers:
+  geometry_position: ${_position_normalizer}
+  surface_position: ${_position_normalizer}
+  volume_position: ${_position_normalizer}
+  surface_hoop_stress: ${_mean_std_normalizer}
+  surface_von_mises: ${_mean_std_normalizer}
+  volume_displacement: ${_mean_std_normalizer}
+  volume_von_mises: ${_mean_std_normalizer}
+  traction: ${_mean_std_normalizer}
+_position_normalizer:
+  kind: noether.data.preprocessors.normalizers.FieldNormalizer
+  strategy: position
+  scale: 1000
+  stat_keys: {min: raw_pos_min, max: raw_pos_max}
+_mean_std_normalizer:
+  kind: noether.data.preprocessors.normalizers.FieldNormalizer
+  strategy: mean_std
+
+pipeline:
+  kind: elasticity_abupt.dataset.TransolverPipeline
+  data_specs: ${data_specs}
+  num_surface_points: ${params.num_surface_points}
+  num_volume_points: ${params.num_volume_points}
+
+eval_pipeline:  # deterministic point subsets for validation losses
+  kind: elasticity_abupt.dataset.TransolverPipeline
+  data_specs: ${data_specs}
+  num_surface_points: ${params.num_surface_points}
+  num_volume_points: ${params.num_volume_points}
+  seed: 0
+
+datasets:
+  train:
+    kind: elasticity_abupt.dataset.ElasticityDataset
+    root: ${params.dataset_root}
+    stats_file: ${params.stats_file}
+    split: train
+    pipeline: ${pipeline}
+    dataset_normalizers: ${dataset_normalizers}
+  val:
+    kind: elasticity_abupt.dataset.ElasticityDataset
+    root: ${params.dataset_root}
+    stats_file: ${params.stats_file}
+    split: val
+    pipeline: ${eval_pipeline}
+    dataset_normalizers: ${dataset_normalizers}
+
+model:
+  kind: noether.modeling.models.AeroTransolver
+  name: transolver
+  hidden_dim: ${params.hidden_dim}
+  depth: ${params.depth}
+  transformer_block_config:
+    num_heads: ${params.num_heads}
+    mlp_expansion_factor: 4
+  attention_arguments:
+    num_slices: ${params.num_slices}
+  optimizer_config: ${optimizer}
+  forward_properties:
+    - surface_position
+    - volume_position
+    - surface_features
+    - volume_features
+  data_specs: ${data_specs}
+
+optimizer:
+  kind: torch.optim.AdamW
+  lr: ${params.lr}
+  weight_decay: ${params.weight_decay}
+  clip_grad_norm: 1.0
+  schedule_config:
+    kind: noether.core.schedules.LinearWarmupCosineDecaySchedule
+    warmup_percent: 0.05
+    end_value: 1.0e-6
+    max_value: ${optimizer.lr}
+
+trainer:
+  kind: noether.training.trainers.WeightedLossTrainer
+  loss_fn: mse
+  precision: ${params.precision}
+  max_epochs: ${params.max_epochs}
+  effective_batch_size: ${params.batch_size}
+  log_every_n_epochs: 1
+  forward_properties: ${model.forward_properties}
+  target_properties:
+    - surface_hoop_stress_target
+    - surface_von_mises_target
+    - volume_displacement_target
+    - volume_von_mises_target
+  field_weights: ${params.loss_weights}
+  callbacks:
+    - kind: noether.core.callbacks.CheckpointCallback
+      every_n_epochs: ${params.max_epochs}
+      save_weights: false
+      save_latest_weights: true
+      save_latest_optim: false
+    - kind: noether.training.callbacks.OfflineLossCallback
+      batch_size: ${params.batch_size}
+      every_n_epochs: ${params.eval_every_n_epochs}
+      dataset_key: val
+    - kind: noether.core.callbacks.BestCheckpointCallback
+      every_n_epochs: ${params.eval_every_n_epochs}
+      metric_key: loss/val/total

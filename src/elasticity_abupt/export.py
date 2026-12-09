@@ -32,6 +32,9 @@ NUM_BOUNDARY_TYPES = 4
 GEOMETRY_FEATURE_DIM = NUM_BOUNDARY_TYPES + 2
 """One-hot boundary type + 2D outward normal."""
 
+NODE_FEATURE_DIM = NUM_BOUNDARY_TYPES + 1 + 2
+"""Per mesh node: one-hot of (interior, 4 boundary types) + outward normal (0 inside)."""
+
 POSITION_KEYS = ("geometry_position", "surface_position", "volume_position")
 FIELD_KEYS = (
     "surface_hoop_stress",
@@ -40,7 +43,13 @@ FIELD_KEYS = (
     "volume_von_mises",
     "traction",
 )
-SAMPLE_KEYS = (*POSITION_KEYS, "geometry_features", *FIELD_KEYS)
+SAMPLE_KEYS = (
+    *POSITION_KEYS,
+    "geometry_features",
+    *FIELD_KEYS,
+    "volume_node_features",
+    "surface_normals",
+)
 SPLITS = ("train", "val", "test", "ood")
 POSITION_MARGIN = 0.01
 """Relative padding of the coordinate range used for position normalisation."""
@@ -76,8 +85,23 @@ def read_raw_sample(path: Path) -> dict[str, np.ndarray]:
             "volume_displacement": f["fields/displacement"][:],
             "volume_von_mises": _column(f["fields/von_mises"][:]),
             "traction": f["load/traction"][:].reshape(2),
+            # Transolver baseline (point features per node; AB-UPT does not use them)
+            "volume_node_features": node_features(len(nodes), b_ids, b_type, b_normals),
+            "surface_normals": f["hole/normals"][:],
         }
     return sample
+
+
+def node_features(
+    n_nodes: int, boundary_ids: np.ndarray, boundary_type: np.ndarray, normals: np.ndarray
+) -> np.ndarray:
+    """``(N, 7)``: one-hot (interior, clamped, loaded, free outer, hole) + outward normal."""
+    features = np.zeros((n_nodes, NODE_FEATURE_DIM))
+    features[:, 0] = 1.0
+    features[boundary_ids, 0] = 0.0
+    features[boundary_ids, 1 + boundary_type] = 1.0
+    features[boundary_ids, NUM_BOUNDARY_TYPES + 1 :] = normals
+    return features
 
 
 def to_tensors(sample: dict[str, np.ndarray]) -> dict[str, torch.Tensor]:

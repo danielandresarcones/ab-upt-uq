@@ -19,6 +19,7 @@ PROJECT_JSON = json.dumps(
         "model": config["model"],
         "training": TRAINING,
         "gaussian_nll": config["gaussian_nll"],
+        "transolver": config["transolver"],
     }
 )
 RAW_SAMPLES = [
@@ -135,6 +136,50 @@ rule predict_nll:
         " --experiment {input.experiment} --data-dir {DATA}"
         " --models-dir {RESULTS}/models --results-dir {RESULTS}"
         " --seed {params.seed} --splits {params.splits} --variant nll > {log} 2>&1"
+
+
+rule train_transolver:
+    """Transolver baseline member (Phase 3b): models/transolver_seed{seed}/train."""
+    input:
+        index=rules.export.output.index,
+        stats=rules.export.output.stats,
+        experiment=config["transolver"]["experiment"],
+    output:
+        f"{RESULTS}/models/transolver_seed{{seed}}/train_summary.json",
+    params:
+        project=PROJECT_JSON,
+    threads: max(1, int(TRAINING["num_workers"]))
+    resources:
+        gpu=USES_GPU,
+    log:
+        f"{RESULTS}/logs/train_transolver_seed{{seed}}.log",
+    shell:
+        "python -m elasticity_abupt.train --project-json '{params.project}'"
+        " --experiment {input.experiment} --data-dir {DATA}"
+        " --models-dir {RESULTS}/models --seed {wildcards.seed} --variant transolver"
+        " > {log} 2>&1"
+
+
+rule predict_transolver:
+    """Transolver member predictions at all nodes (contract §5 layout)."""
+    input:
+        summary=rules.train_transolver.output,
+        experiment=config["transolver"]["experiment"],
+    output:
+        f"{RESULTS}/predictions_transolver/seed{{seed}}/done.txt",
+    params:
+        project=PROJECT_JSON,
+        splits=" ".join(TRAINING["predict_splits"]),
+    threads: max(1, int(TRAINING["num_workers"]))
+    resources:
+        gpu=USES_GPU,
+    log:
+        f"{RESULTS}/logs/predict_transolver_seed{{seed}}.log",
+    shell:
+        "python -m elasticity_abupt.predict --project-json '{params.project}'"
+        " --experiment {input.experiment} --data-dir {DATA}"
+        " --models-dir {RESULTS}/models --results-dir {RESULTS}"
+        " --seed {wildcards.seed} --splits {params.splits} --variant transolver > {log} 2>&1"
 
 
 rule training_curves:

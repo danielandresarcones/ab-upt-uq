@@ -91,6 +91,19 @@ training:
   predict_splits: [val, test, ood]
   gpu_jobs: 1                     # concurrent GPU jobs (Snakemake resource `gpu`)
 
+# --- Phase 3b baseline: Transolver ensemble (Noether AeroTransolver) ---------------
+# Same data, loss, optimiser, epochs and selection as AB-UPT (section `training`);
+# parameter count matched to AB-UPT (reported in train_summary.json). Training uses random
+# point subsets of the same size as AB-UPT's anchors; inference uses all nodes.
+transolver:
+  experiment: configs/noether/transolver_elasticity.yaml
+  hidden_dim: 192
+  depth: 12                     # recipes/aero_cfd configs/model/transolver.yaml
+  num_heads: 3
+  num_slices: 64                # physics-attention slices (recipe: 512 for ~1e5-1e6 points)
+  num_surface_points: 48        # = AB-UPT surface anchors
+  num_volume_points: 1024       # = AB-UPT volume anchors
+
 # --- UQ baseline: single AB-UPT with a Gaussian (mean + log-variance) head ----------
 # Our implementation of the approach of Noether's recipes/uncertainty_quantification
 # (docs/adaptation_plan.md §4, elasticity_abupt.nll). Same model size, data and epochs
@@ -110,6 +123,6 @@ ensemble:
   std_ddof: 0           # predictive std over members: 0 = population (mixture), 1 = unbiased
 evaluation:
   coverage_k: 2.0       # coverage of mean +/- k * std
-  methods: [ensemble, gaussian_nll]   # UQ methods to evaluate; first = primary
+  methods: [ensemble, gaussian_nll, transolver_ensemble]   # first = primary
   id_split: test        # in-distribution evaluation split
   ood_split: ood        # out-of-distribution evaluation split

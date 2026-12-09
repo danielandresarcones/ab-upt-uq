@@ -8,6 +8,9 @@ mechanism as ``noether-eval``. Writes
 ``{results}/predictions/seed{seed}/{split}/{sample_id}.h5`` and, once every split is
 done, the sentinel ``{results}/predictions/seed{seed}/done.txt``.
 
+``--variant transolver`` predicts with a Transolver member (all nodes as input points in
+one pass) into ``{results}/predictions_transolver/seed{seed}/`` (same §5 layout).
+
 ``--variant nll`` predicts with the Gaussian-NLL baseline instead and writes contract §7
 method files ``{results}/methods/gaussian_nll/{split}/{sample_id}.h5`` (K anchor-subset
 passes, see :mod:`elasticity_abupt.callbacks`) and the sentinel
@@ -27,10 +30,9 @@ from elasticity_abupt.train import (
     VARIANTS,
     add_project_args,
     apply_variant,
-    build_params,
+    params_for,
     project_from_args,
     resolve_experiment,
-    run_id_for,
 )
 
 NLL_METHOD = "gaussian_nll"
@@ -50,7 +52,13 @@ def build_predict_config(
     """Turn a resolved training config into an inference config for ``splits``."""
     config = dict(train_config)
     pipeline = dict(config["eval_pipeline"])
-    pipeline.update(num_surface_anchor_points=None, num_volume_anchor_points=None)
+    # inference: every node (AB-UPT: as queries; Transolver: as input points)
+    for key in ("num_surface_anchor_points", "num_volume_anchor_points"):
+        if key in pipeline:
+            pipeline[key] = None
+    for key in ("num_surface_points", "num_volume_points"):
+        if key in pipeline:
+            pipeline[key] = None
     base_ds = config["datasets"]["val"]
     config["datasets"] = {
         split: {**base_ds, "split": split, "pipeline": pipeline} for split in splits
@@ -65,8 +73,8 @@ def build_predict_config(
             "output_dir": str(Path(predictions_dir) / split),
             "split_name": split,
             "member_seed": params["seed"],
-            "num_surface_anchors": params["num_surface_anchor_points"],
-            "num_volume_anchors": params["num_volume_anchor_points"],
+            "num_surface_anchors": params.get("num_surface_anchor_points", 0),
+            "num_volume_anchors": params.get("num_volume_anchor_points", 0),
             "query_chunk_size": query_chunk_size,
             "anchor_seed": 0,
             "forward_properties": [k for k in model_inputs if not k.endswith("_anchor_position")],
@@ -101,8 +109,7 @@ def predict_member(
     from noether.inference.runners.inference_runner import InferenceRunner
 
     training = project["training"]
-    params = build_params(project, data_dir, models_dir, seed)
-    params["run_id"] = run_id_for(variant, seed)
+    params = params_for(variant, project, data_dir, models_dir, seed)
     method_options = None
     if variant == "nll":
         nll = project["gaussian_nll"]
@@ -113,6 +120,9 @@ def predict_member(
             "num_anchor_passes": int(nll["num_anchor_passes"]),
             "anchor_fraction": float(nll["anchor_fraction"]),
         }
+    elif variant == "transolver":
+        predictions_dir = Path(results_dir) / "predictions_transolver" / f"seed{seed}"
+        method_options = {"model_type": "transolver"}
     else:
         predictions_dir = Path(results_dir) / "predictions" / f"seed{seed}"
     if predictions_dir.exists():

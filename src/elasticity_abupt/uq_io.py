@@ -42,9 +42,15 @@ def raw_sample_path(data_dir: Path, sample_id: str) -> Path:
     return Path(data_dir) / "raw" / family_of(sample_id) / f"{sample_id}.h5"
 
 
-def member_prediction_path(results_dir: Path, seed: int, split: str, sample_id: str) -> Path:
-    """Path of a §5 member prediction below ``results/{run}``."""
-    return Path(results_dir) / "predictions" / f"seed{seed}" / split / f"{sample_id}.h5"
+def member_prediction_path(
+    results_dir: Path, seed: int, split: str, sample_id: str, predictions: str = "predictions"
+) -> Path:
+    """Path of a §5 member prediction below ``results/{run}``.
+
+    ``predictions`` is the members' directory: ``predictions`` (AB-UPT) or
+    ``predictions_transolver`` (Transolver baseline).
+    """
+    return Path(results_dir) / predictions / f"seed{seed}" / split / f"{sample_id}.h5"
 
 
 def method_output_path(method_dir: Path, split: str, sample_id: str) -> Path:
