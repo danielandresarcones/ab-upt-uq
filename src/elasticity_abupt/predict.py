@@ -62,7 +62,8 @@ def build_predict_config(
         }
         for split in splits
     ]
-    config["trainer"] = {**config["trainer"], "callbacks": callbacks}
+    # batch size 1: meshes differ in size, and Noether checks it against the first dataset
+    config["trainer"] = {**config["trainer"], "callbacks": callbacks, "effective_batch_size": 1}
     config.update(
         stage_name=STAGE_PREDICT,
         resume_run_id=params["run_id"],

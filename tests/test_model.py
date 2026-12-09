@@ -11,7 +11,7 @@ import pytest
 import torch
 
 from elasticity_abupt.callbacks import chunked_query_inference, select_anchor_indices
-from elasticity_abupt.train import load_project_config
+from elasticity_abupt.train import check_anchor_counts, load_project_config
 from noether_helpers import EXPERIMENT, REPO, make_dataset, make_model, smoke_config
 from synthetic_samples import write_exported_dataset
 
@@ -120,3 +120,12 @@ def test_train_and_predict_end_to_end(tmp_path: Path) -> None:
                 assert pred["surface/hoop_stress"].shape == (nh,)
                 assert pred["surface/von_mises"].shape == (nh,)
                 assert pred.attrs["split"] == split and pred.attrs["sample_id"] == sid
+
+
+def test_anchor_counts_are_checked_against_smallest_sample(setup: tuple[Path, dict, dict]) -> None:
+    data, _, params = setup
+    index = json.loads((data / "noether" / "index.json").read_text())
+    check_anchor_counts(index, params)  # smoke config fits the synthetic meshes
+    too_many = dict(params, num_surface_anchor_points=10_000)
+    with pytest.raises(ValueError, match="num_surface_anchor_points"):
+        check_anchor_counts(index, too_many)

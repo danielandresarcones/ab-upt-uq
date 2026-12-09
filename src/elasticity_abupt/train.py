@@ -111,14 +111,18 @@ def check_anchor_counts(index: Mapping[str, Any], params: Mapping[str, Any]) -> 
     """Fail early if anchors/supernodes exceed the smallest sample of the train/val splits.
 
     ``DefaultCollator`` stacks anchors and the geometry encoder reshapes supernodes per
-    sample, so every training sample must provide at least that many points.
+    sample, so every training sample must provide at least that many points. The number
+    of geometry points must also be reached by every sample: Noether's Triton radius
+    kernel is autotuned per distinct point count, so variable counts cost ~1 s per batch.
     """
     ids = index["splits"]["train"] + index["splits"]["val"]
     counts = [index["counts"][s] for s in ids]
+    smallest_boundary = min(c["n_boundary"] for c in counts)
     limits = {
         "num_surface_anchor_points": ("n_hole", min(c["n_hole"] for c in counts)),
         "num_volume_anchor_points": ("n_nodes", min(c["n_nodes"] for c in counts)),
-        "num_geometry_supernodes": ("n_boundary", min(c["n_boundary"] for c in counts)),
+        "num_geometry_supernodes": ("n_boundary", smallest_boundary),
+        "num_geometry_points": ("n_boundary", smallest_boundary),
     }
     for key, (count_name, smallest) in limits.items():
         if params[key] > smallest:

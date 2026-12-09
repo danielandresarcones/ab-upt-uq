@@ -263,6 +263,37 @@ AUROC of the per-sample uncertainty for ID-test vs. OOD; and the key figure
 wildcard; the baseline stays disabled (`evaluation.methods: [ensemble]`) until the
 dependency question in §4.4 is decided.
 
+## 4b. Implementation notes from Phase 2 (synthetic data only)
+
+These were found while building the pipeline on synthetic samples (tests write fake
+contract-§1 files; no FE data existed yet). None of the numbers below are model-quality
+results.
+
+* **Parameter count** (from `train_summary.json`, computed by building the model):
+  5,333,573 trainable parameters for the full config (hidden 192, 3 heads, physics
+  blocks `perceiver, self, cross, self, cross, self`, 2 decoder blocks per domain);
+  104,165 for the smoke config.
+* **Fixed geometry point count.** Noether's `radius` uses a Triton kernel whose
+  autotuner is keyed on the point counts, so a batch with a new total number of
+  geometry points triggers re-tuning (measured ~1.3 s per batch, versus ~10 ms for the
+  forward pass itself). We therefore sample a fixed `num_geometry_points` boundary
+  points per sample (<= the smallest boundary-node count, checked in `train.py`),
+  exactly as the aero recipe does with its fixed point budgets. This was the difference
+  between ~130 s and ~3.5 s per epoch.
+* **adaLN-zero.** With `conditioning_dims` set, Noether's blocks use zero-initialised
+  modulation gates; at initialisation the geometry branch therefore gets no gradient
+  until the gates move (one optimiser step). Expected DiT behaviour, documented in the
+  model test.
+* **Timing estimate (RTX 5050, bf16, synthetic data).** 416 synthetic training
+  samples with ~8.6k P2 nodes each (Delaunay mesh with h = 0.03, a proxy for the real
+  meshes), batch size 4: 20 epochs took 69 s including setup and per-epoch validation
+  (peak GPU memory 0.47 GB). Extrapolated: about 6 min per member for 100 epochs, well
+  under the 15 min budget. Inference for 26 samples on all nodes: ~2 s. This must be
+  re-measured on the real FE data.
+* **Inference with more nodes than anchors** is covered by a test: a mesh with > 4x
+  the anchor count is predicted on all nodes, and predictions are identical for query
+  chunk sizes 100 and 10,000 (queries attend only to anchors).
+
 ## 5. Risks and open points
 
 * Mesh sizes: anchor counts must stay below the smallest hole node count of the training

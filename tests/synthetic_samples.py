@@ -209,11 +209,13 @@ def write_synthetic_dataset(
     return splits
 
 
-def write_exported_dataset(data_dir: Path, n_per_family: dict[str, int] | None = None) -> Path:
+def write_exported_dataset(
+    data_dir: Path, n_per_family: dict[str, int] | None = None, h: float = 0.1
+) -> Path:
     """Synthetic raw samples + Noether export (``noether/``, ``norm_stats.json``)."""
     from elasticity_abupt.export import export_dataset
 
-    write_synthetic_dataset(data_dir, n_per_family)
+    write_synthetic_dataset(data_dir, n_per_family, h)
     export_dataset(
         data_dir / "raw",
         data_dir / "splits.json",

@@ -64,7 +64,9 @@ model:
   decoder_blocks: 2               # per domain (surface, volume)
   geometry_features: true         # boundary type one-hot + normal into supernode pooling
   supernode_radius: 50.0          # in normalised coords (plate x in [0, 1000]) = 0.1 plate units
-  num_geometry_points: 4096       # boundary points (all, if fewer)
+  num_geometry_points: 256        # boundary points per sample; fixed count <= smallest
+                                  # boundary-node count (checked): Noether's Triton radius
+                                  # kernel re-autotunes for every new point count (~1.3 s)
   num_geometry_supernodes: 128    # <= smallest boundary-node count (checked)
   num_surface_anchor_points: 48   # <= smallest hole-node count (checked)
   num_volume_anchor_points: 1024  # <= smallest node count (checked)

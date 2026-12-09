@@ -16,6 +16,7 @@ model:                       # tiny AB-UPT for CPU
   num_heads: 2
   physics_blocks: [perceiver, self, cross, self]
   decoder_blocks: 1
+  num_geometry_points: 96
   num_geometry_supernodes: 32
   num_surface_anchor_points: 16
   num_volume_anchor_points: 128
