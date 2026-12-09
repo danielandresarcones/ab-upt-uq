@@ -1,0 +1,200 @@
+{
+  "run": "full",
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "n_members": 5,
+  "methods": [
+    "ensemble"
+  ],
+  "primary_method": "ensemble",
+  "splits": {
+    "id": "test",
+    "ood": "ood"
+  },
+  "coverage_k": 2.0,
+  "nominal_gaussian_coverage": 0.9544997361036416,
+  "error_field": "volume/von_mises",
+  "definitions": {
+    "rel_l2": "||pred_mean - true||_2 / ||true||_2 over all nodes of a sample (nodal, unweighted)",
+    "max_von_mises_rel_error": "|max(pred) - max(true)| / max(true), volume von Mises, all nodes",
+    "argmax_distance": "Euclidean distance between nodes of argmax(pred) and argmax(true), volume von Mises (plate width = 2)",
+    "peak_hoop_rel_error": "|max|pred hoop|| - max|true hoop|| / max|true hoop| over all hole-boundary nodes",
+    "mean_std_von_mises": "mean over volume nodes of the predicted von Mises std",
+    "max_std_von_mises": "max over volume nodes of the predicted von Mises std",
+    "spearman": "Spearman rho(uncertainty score, rel_l2 of volume von Mises) across samples",
+    "coverage": "fraction of nodal values (all nodes, components, samples of a split) with |true - mean| <= k * std",
+    "auroc": "AUROC of the uncertainty score, OOD = positive, ID test = negative"
+  },
+  "results": {
+    "ensemble": {
+      "splits": {
+        "id": {
+          "n_samples": 50,
+          "rel_l2": {
+            "volume/displacement": {
+              "mean": 0.025818969591151805,
+              "median": 0.020806551659491905,
+              "min": 0.005537596251784197,
+              "max": 0.0989113635732723
+            },
+            "volume/von_mises": {
+              "mean": 0.05213411483606386,
+              "median": 0.0448736583267802,
+              "min": 0.02369700616778494,
+              "max": 0.12507874708421893
+            },
+            "surface/hoop_stress": {
+              "mean": 0.06750096389112079,
+              "median": 0.04669732850437,
+              "min": 0.015223484119762846,
+              "max": 0.3329330183228978
+            },
+            "surface/von_mises": {
+              "mean": 0.06426086364219569,
+              "median": 0.04619947213787472,
+              "min": 0.01671735433527995,
+              "max": 0.2671447503110614
+            }
+          },
+          "qoi": {
+            "max_von_mises_rel_error": {
+              "mean": 0.02619554529081177,
+              "median": 0.012247282818472252,
+              "min": 0.00118560936994989,
+              "max": 0.16279597695974907
+            },
+            "argmax_distance": {
+              "mean": 0.04378974754697935,
+              "median": 0.0,
+              "min": 0.0,
+              "max": 1.7175663763993005
+            },
+            "peak_hoop_rel_error": {
+              "mean": 0.025548137231819402,
+              "median": 0.018038483827376568,
+              "min": 7.10534953270943e-05,
+              "max": 0.09394578051751869
+            }
+          },
+          "uncertainty": {
+            "mean_std_von_mises": {
+              "mean": 0.060038399705464325,
+              "median": 0.05125022612332332,
+              "min": 0.023021187280071315,
+              "max": 0.1321395618651301
+            },
+            "max_std_von_mises": {
+              "mean": 0.41943466401923324,
+              "median": 0.3440638806634245,
+              "min": 0.1437655443292872,
+              "max": 1.6327308125098419
+            }
+          },
+          "spearman": {
+            "mean_std_von_mises": 0.6742376950780312,
+            "max_std_von_mises": 0.7130372148859544
+          },
+          "coverage": {
+            "volume/displacement": 0.8940301141412932,
+            "volume/von_mises": 0.8998632321335157,
+            "surface/hoop_stress": 0.8235294117647058,
+            "surface/von_mises": 0.7902044938146933
+          }
+        },
+        "ood": {
+          "n_samples": 100,
+          "rel_l2": {
+            "volume/displacement": {
+              "mean": 0.059079352316602524,
+              "median": 0.04404570852523436,
+              "min": 0.00932901869943206,
+              "max": 0.3190008624455317
+            },
+            "volume/von_mises": {
+              "mean": 0.17971205167719134,
+              "median": 0.16719611016092412,
+              "min": 0.056077296172752575,
+              "max": 0.33235586094138436
+            },
+            "surface/hoop_stress": {
+              "mean": 0.4893652200486192,
+              "median": 0.48035013673817306,
+              "min": 0.15422449581894854,
+              "max": 0.824786157089058
+            },
+            "surface/von_mises": {
+              "mean": 0.43272984316053154,
+              "median": 0.4459315702647698,
+              "min": 0.15262852493683968,
+              "max": 0.6511961160094548
+            }
+          },
+          "qoi": {
+            "max_von_mises_rel_error": {
+              "mean": 0.34276866807326667,
+              "median": 0.3695920936032466,
+              "min": 0.0005716584330297336,
+              "max": 0.7118215728937063
+            },
+            "argmax_distance": {
+              "mean": 0.375297986063296,
+              "median": 0.03722741131487896,
+              "min": 0.0,
+              "max": 1.9833002506237256
+            },
+            "peak_hoop_rel_error": {
+              "mean": 0.34826231875503383,
+              "median": 0.37401709819209494,
+              "min": 0.001536274068954383,
+              "max": 0.6561893581815293
+            }
+          },
+          "uncertainty": {
+            "mean_std_von_mises": {
+              "mean": 0.07738863188406685,
+              "median": 0.07451427360739804,
+              "min": 0.0284133026481664,
+              "max": 0.18104864128790937
+            },
+            "max_std_von_mises": {
+              "mean": 0.6862525047152261,
+              "median": 0.6498605766453345,
+              "min": 0.1978164437806933,
+              "max": 1.5206854295731247
+            }
+          },
+          "spearman": {
+            "mean_std_von_mises": 0.37394539453945397,
+            "max_std_von_mises": 0.11663966396639663
+          },
+          "coverage": {
+            "volume/displacement": 0.7435995229113502,
+            "volume/von_mises": 0.7371678408964829,
+            "surface/hoop_stress": 0.44270234772615336,
+            "surface/von_mises": 0.4794779182400263
+          }
+        }
+      },
+      "pooled": {
+        "n_samples": 150,
+        "spearman": {
+          "mean_std_von_mises": 0.5101186719409752,
+          "max_std_von_mises": 0.527833237032757
+        }
+      },
+      "auroc_id_vs_ood": {
+        "mean_std_von_mises": 0.6876,
+        "max_std_von_mises": 0.8018
+      }
+    }
+  },
+  "examples": {
+    "id": "B0165",
+    "ood": "C0036"
+  }
+}
