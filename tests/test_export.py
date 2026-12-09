@@ -85,5 +85,5 @@ def test_norm_stats_use_train_split_only(exported: Path) -> None:
     ]
     all_vm = np.concatenate([s["volume_von_mises"] for s in everything])
     assert not np.isclose(stats["volume_von_mises_mean"][0], all_vm.mean())
-    assert stats["raw_pos_min"] == [pytest.approx(0.0)]
-    assert stats["raw_pos_max"] == [pytest.approx(2.0)]
+    assert stats["raw_pos_min"] == [pytest.approx(-0.02)]  # 1 % margin of the 2.0 range
+    assert stats["raw_pos_max"] == [pytest.approx(2.02)]

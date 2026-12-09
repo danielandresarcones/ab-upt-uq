@@ -42,6 +42,8 @@ FIELD_KEYS = (
 )
 SAMPLE_KEYS = (*POSITION_KEYS, "geometry_features", *FIELD_KEYS)
 SPLITS = ("train", "val", "test", "ood")
+POSITION_MARGIN = 0.01
+"""Relative padding of the coordinate range used for position normalisation."""
 
 
 def raw_sample_path(raw_dir: Path, sample_id: str) -> Path:
@@ -110,7 +112,10 @@ def compute_norm_stats(samples: Iterable[dict[str, np.ndarray]]) -> dict[str, li
     """Normalisation statistics over the given (training) samples.
 
     Coordinates get one scalar min/max over all points (isotropic scaling keeps the
-    plate's aspect ratio); fields and the traction get per-component mean/std.
+    plate's aspect ratio), widened by :data:`POSITION_MARGIN` of the range: Noether's
+    position normaliser rejects values outside ``[0, scale]``, and other splits' corner
+    coordinates can differ from the train extremes by round-off. Fields and the
+    traction get per-component mean/std.
     """
     moments = {key: _RunningMoments() for key in FIELD_KEYS}
     pos_min, pos_max, count = np.inf, -np.inf, 0
@@ -123,9 +128,10 @@ def compute_norm_stats(samples: Iterable[dict[str, np.ndarray]]) -> dict[str, li
             moments[key].update(sample[key])
     if count == 0:
         raise ValueError("Cannot compute normalisation statistics from an empty training split.")
+    margin = POSITION_MARGIN * (pos_max - pos_min)
     stats: dict[str, list[float] | int] = {
-        "raw_pos_min": [pos_min],
-        "raw_pos_max": [pos_max],
+        "raw_pos_min": [pos_min - margin],
+        "raw_pos_max": [pos_max + margin],
         "num_train_samples": count,
     }
     for key, mom in moments.items():
