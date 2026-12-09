@@ -86,6 +86,22 @@ rule predict_member:
         " --seed {wildcards.seed} --splits {params.splits} > {log} 2>&1"
 
 
+rule training_curves:
+    """Train/validation loss of every member, from Noether's tracker files."""
+    input:
+        expand(f"{RESULTS}/models/seed{{seed}}/train_summary.json", seed=MEMBER_SEEDS),
+    output:
+        multiext(f"{RESULTS}/figures/training_curves", ".png", ".pdf"),
+    params:
+        seeds=" ".join(str(s) for s in MEMBER_SEEDS),
+    log:
+        f"{RESULTS}/logs/training_curves.log",
+    shell:
+        "python -m elasticity_abupt.training_curves --models-dir {RESULTS}/models"
+        " --seeds {params.seeds} --out {RESULTS}/figures/training_curves > {log} 2>&1"
+
+
 rule train_all:
     input:
         expand(f"{RESULTS}/predictions/seed{{seed}}/done.txt", seed=MEMBER_SEEDS),
+        rules.training_curves.output,
