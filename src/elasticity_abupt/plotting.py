@@ -76,6 +76,8 @@ class ScatterPanel:
     groups: dict[str, ScatterGroup]  # keys "id" / "ood"
     pooled_rho: float
     auroc: float
+    title: str | None = None
+    """Panel title (default: the method's display name)."""
 
 
 def method_label(method: str) -> str:
@@ -144,6 +146,36 @@ def plot_uncertainty_vs_error(
         return save_figure(fig, stem)
 
 
+def plot_score_comparison(
+    panels: Sequence[ScatterPanel],
+    x_labels: Sequence[str],
+    stem: Path,
+    y_label: str = "Relative L2 error of von Mises",
+) -> list[Path]:
+    """Several per-sample scores of one method vs. its error, one panel per score.
+
+    Unlike :func:`plot_uncertainty_vs_error` the x axes differ per panel (scores have
+    different units), so each panel gets its own label; the error axis is shared.
+    """
+    with plt.rc_context(RC_PARAMS):
+        n = len(panels)
+        fig, axes = plt.subplots(
+            1, n, figsize=(3.4 * n, 3.0), sharey=True, squeeze=False, layout="constrained"
+        )
+        for ax, panel, label in zip(axes[0], panels, x_labels, strict=True):
+            _draw_scatter_panel(ax, panel)
+            ax.set_xlabel(label)
+            if ax.get_xscale() == "linear":
+                ax.xaxis.set_major_locator(MaxNLocator(4))
+                ax.ticklabel_format(axis="x", style="sci", scilimits=(-3, 4))
+        axes[0, 0].set_ylabel(y_label)
+        all_err = np.concatenate([g.error for p in panels for g in p.groups.values()])
+        if _use_log(all_err):
+            axes[0, 0].set_yscale("log")
+            axes[0, 0].yaxis.set_minor_formatter(NullFormatter())
+        return save_figure(fig, stem)
+
+
 def _draw_scatter_panel(ax: plt.Axes, panel: ScatterPanel) -> None:
     unc = np.concatenate([g.uncertainty for g in panel.groups.values()])
     for key, group in panel.groups.items():
@@ -165,7 +197,7 @@ def _draw_scatter_panel(ax: plt.Axes, panel: ScatterPanel) -> None:
         ax.xaxis.set_minor_formatter(NullFormatter())
     ax.grid(True, which="major", color="0.9", linewidth=0.5, zorder=0)
     ax.set_title(
-        f"{method_label(panel.method)}\n"
+        f"{panel.title or method_label(panel.method)}\n"
         f"pooled ρ = {_fmt_rho(panel.pooled_rho)},  AUROC ID vs OOD = {_fmt_rho(panel.auroc)}",
         fontsize=8,
     )

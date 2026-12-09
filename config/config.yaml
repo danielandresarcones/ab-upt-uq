@@ -124,5 +124,6 @@ ensemble:
 evaluation:
   coverage_k: 2.0       # coverage of mean +/- k * std
   methods: [ensemble, gaussian_nll, transolver_ensemble]   # first = primary
+  physics_residual: true   # label-free ||K u_hat - f|| / ||f|| score (Phase 3b)
   id_split: test        # in-distribution evaluation split
   ood_split: ood        # out-of-distribution evaluation split

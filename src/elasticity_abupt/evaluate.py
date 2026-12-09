@@ -63,6 +63,14 @@ UNCERTAINTY_SCORES: tuple[str, ...] = (
     "max_std_von_mises",
     "rel_mean_std_von_mises",
 )
+#: Label-free physics residual ||K u_hat - f|| / ||f|| (optional, Phase 3b).
+RESIDUAL_SCORE = "physics_residual"
+#: Panels of the residual-vs-std figure: (score, title, x-axis label).
+RESIDUAL_FIGURE_PANELS: tuple[tuple[str, str, str], ...] = (
+    ("mean_std_von_mises", "Ensemble std", "mean nodal std of von Mises"),
+    ("rel_mean_std_von_mises", "Ensemble std, load-normalised", "mean std / mean predicted vM"),
+    (RESIDUAL_SCORE, "Physics residual", "||K û - f|| / ||f||"),
+)
 #: Key-figure file stem and x-axis label per plotted score.
 SCORE_FIGURES: dict[str, tuple[str, str]] = {
     "mean_std_von_mises": (
@@ -88,6 +96,11 @@ DEFINITIONS: dict[str, str] = {
     "rel_mean_std_von_mises": (
         "mean over volume nodes of the predicted von Mises std divided by the mean over "
         "volume nodes of |predicted mean von Mises| (label-free, load-normalised)"
+    ),
+    "physics_residual": (
+        "||K u_hat - f||_2 / ||f||_2 of the predicted mean displacement, with the stored FE "
+        "system (Dirichlet conditions applied) and u_hat interpolated into the P2 space "
+        "with dolfinx (label-free; elasticity_abupt.system)"
     ),
     "spearman": "Spearman rho(uncertainty score, rel_l2 of volume von Mises) across samples",
     "coverage": "fraction of nodal values (all nodes, components, samples of a split) with "
@@ -176,6 +189,23 @@ def evaluate_split(
     return results
 
 
+def score_names(results: Sequence[SampleResult]) -> list[str]:
+    """Per-sample score names present in ``results`` (std-based scores first)."""
+    names = list(UNCERTAINTY_SCORES)
+    extra = sorted({k for r in results for k in r.uncertainty} - set(names))
+    return names + extra
+
+
+def attach_residuals(results: Sequence[SampleResult], csv_path: Path) -> None:
+    """Add the ``physics_residual`` score (:mod:`elasticity_abupt.system`) to each result."""
+    with Path(csv_path).open() as fh:
+        values = {row["sample_id"]: float(row["residual"]) for row in csv.DictReader(fh)}
+    for r in results:
+        if r.sample_id not in values:
+            raise KeyError(f"no physics residual for {r.sample_id} in {csv_path}")
+        r.uncertainty[RESIDUAL_SCORE] = values[r.sample_id]
+
+
 def _array(results: Sequence[SampleResult], getter) -> np.ndarray:
     return np.asarray([getter(r) for r in results], dtype=float)
 
@@ -195,11 +225,11 @@ def summarize_split(results: Sequence[SampleResult]) -> dict[str, object]:
         "qoi": {q: metrics.summarize(_array(results, lambda r, q=q: r.qoi[q])) for q in QOIS},
         "uncertainty": {
             s: metrics.summarize(_array(results, lambda r, s=s: r.uncertainty[s]))
-            for s in UNCERTAINTY_SCORES
+            for s in score_names(results)
         },
         "spearman": {
             s: metrics.spearman_rho(_array(results, lambda r, s=s: r.uncertainty[s]), errors)
-            for s in UNCERTAINTY_SCORES
+            for s in score_names(results)
         },
         "coverage": coverage,
     }
@@ -217,7 +247,7 @@ def summarize_method(
             "n_samples": len(pooled),
             "spearman": {
                 s: metrics.spearman_rho(_array(pooled, lambda r, s=s: r.uncertainty[s]), pooled_err)
-                for s in UNCERTAINTY_SCORES
+                for s in score_names(pooled)
             },
         },
         "auroc_id_vs_ood": {
@@ -225,7 +255,7 @@ def summarize_method(
                 _array(id_results, lambda r, s=s: r.uncertainty[s]),
                 _array(ood_results, lambda r, s=s: r.uncertainty[s]),
             )
-            for s in UNCERTAINTY_SCORES
+            for s in score_names(pooled)
         },
     }
 
@@ -271,6 +301,8 @@ class EvaluationConfig:
     id_split: str = "test"
     ood_split: str = "ood"
     run_name: str = ""
+    residual: bool = False
+    """Read ``results/{run}/residual/{method}.csv`` and add the ``physics_residual`` score."""
 
 
 def run_evaluation(cfg: EvaluationConfig) -> dict[str, object]:
@@ -289,6 +321,9 @@ def run_evaluation(cfg: EvaluationConfig) -> dict[str, object]:
             for s in (cfg.id_split, cfg.ood_split)
         )
         per_method[method] = split_results
+        if cfg.residual:
+            csv_path = results_dir / "residual" / f"{method}.csv"
+            attach_residuals([*split_results[0], *split_results[1]], csv_path)
         write_per_sample_csv(
             results_dir / "per_sample" / f"{method}.csv", [*split_results[0], *split_results[1]]
         )
@@ -307,6 +342,14 @@ def run_evaluation(cfg: EvaluationConfig) -> dict[str, object]:
         "results": {m: summarize_method(*per_method[m]) for m in cfg.methods},
     }
     out["examples"] = make_figures(cfg, per_method, out["results"])
+    if cfg.residual:
+        primary = cfg.methods[0]
+        panels = [
+            _scatter_panel(cfg, primary, per_method[primary], out["results"][primary], score, title)
+            for score, title, _ in RESIDUAL_FIGURE_PANELS
+        ]
+        labels = [label for _, _, label in RESIDUAL_FIGURE_PANELS]
+        plotting.plot_score_comparison(panels, labels, results_dir / "figures" / "residual_vs_std")
     out = to_jsonable(out)
     (results_dir / "metrics.json").write_text(json.dumps(out, indent=2) + "\n")
     return out
@@ -318,6 +361,7 @@ def _scatter_panel(
     results: tuple[list[SampleResult], list[SampleResult]],
     summary: dict,
     score: str,
+    title: str | None = None,
 ) -> plotting.ScatterPanel:
     """One key-figure panel (ID and OOD groups) for ``method`` and uncertainty ``score``."""
     id_res, ood_res = results
@@ -334,7 +378,11 @@ def _scatter_panel(
         )
     }
     return plotting.ScatterPanel(
-        method, groups, summary["pooled"]["spearman"][score], summary["auroc_id_vs_ood"][score]
+        method,
+        groups,
+        summary["pooled"]["spearman"][score],
+        summary["auroc_id_vs_ood"][score],
+        title=title,
     )
 
 
@@ -388,6 +436,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--id-split", default="test")
     parser.add_argument("--ood-split", default="ood")
     parser.add_argument("--run-name", default="")
+    parser.add_argument("--residual", action="store_true", help="add physics_residual score")
     return parser.parse_args(argv)
 
 
@@ -403,6 +452,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         a.id_split,
         a.ood_split,
         a.run_name,
+        a.residual,
     )
     run_evaluation(cfg)
     print(f"wrote {a.results_dir / 'metrics.json'}")

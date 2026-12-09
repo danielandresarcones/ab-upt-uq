@@ -95,7 +95,7 @@ Ground truth is always read from the raw sample file, never duplicated.
 
 ## 6. Evaluation outputs
 
-* `results/{run}/metrics.json` and `results/{run}/figures/*.png`
+* `results/{run}/metrics.json`, `results/{run}/per_sample/{method}.csv` and `results/{run}/figures/*.png`
   (final copies promoted to `results/metrics.json`, `results/figures/`).
 
 ## 7. UQ method outputs — `results/{run}/methods/{method}/{split}/{sample_id}.h5`
@@ -117,3 +117,27 @@ with `.../mean` and `.../std` datasets per field (e.g. `volume/von_mises/mean`,
   in `results/{run}/predictions_transolver/seed{seed}/{split}/{sample_id}.h5`.
 
 A sentinel `results/{run}/methods/{method}/done.txt` marks a complete method output.
+
+## 8. Assembled FE systems — `data/{run}/system/{family}/{sample_id}.h5`
+
+Written by `python -m elasticity_abupt.system assemble` (rule `assemble_system`) for
+every sample. The sample's mesh and variational problem are regenerated from its seed
+(`solver.variational_problem`, identical to the solve) and checked node-by-node against
+§1 (tolerance `1e-10`).
+
+| Dataset | Shape / dtype | Meaning |
+|---|---|---|
+| `K/data`, `K/indices`, `K/indptr` | CSR arrays, float64 / int32 / int64 | stiffness matrix of the vector P2 space `V`; Dirichlet rows and columns replaced by identity (`assemble_matrix(..., bcs, diag=1)`) |
+| `K` attr `shape` | `(2, )` int64 | `(n_dofs, n_dofs)` |
+| `f` | `(n_dofs,)` float64 | load vector with lifting and `set_bc` applied, so `K u_FE = f` |
+| `interp/node`, `interp/component` | `(n_dofs,)` int64 / int8 | node index (§1 order) and displacement component of every `V` dof, obtained by dolfinx interpolation of a node-index field into each subspace |
+
+Attrs: `sample_id`, `n_dofs`, `nnz`, `residual_fe` (`||K u_FE − f|| / ||f||` of the
+stored FE solution; a round-off-level self-check).
+
+## 9. Physics residual — `results/{run}/residual/{method}.csv`
+
+Columns `sample_id, split, residual`, with `residual = ||K û − f|| / ||f||` for the
+method's predicted mean displacement `û` (§7) mapped into `V` by the §8 operator.
+Label-free. `evaluate --residual` attaches it as the per-sample score
+`physics_residual`.
