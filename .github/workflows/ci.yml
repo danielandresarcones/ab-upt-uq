@@ -43,6 +43,8 @@ jobs:
           cache-environment-key: env-${{ hashFiles('environment.yml') }}
       - name: Unit and validation tests
         run: pytest -q
+      - name: README results block matches results/results_table.md
+        run: python -m elasticity_abupt.readme --readme README.md --table results/results_table.md --check
       - name: Smoke pipeline
         run: snakemake --cores 4 --configfile config/smoke.yaml --printshellcmds
       - name: Upload smoke results

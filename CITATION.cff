@@ -1,0 +1,49 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Does an AB-UPT surrogate know when it is wrong? Uncertainty-aware physics transformer for 2D linear elasticity across geometries"
+type: software
+authors:
+  - family-names: "Andrés Arcones"
+    given-names: "Daniel"
+    email: "daniel.andres.arcones@gmail.com"
+license: MIT
+repository-code: "https://github.com/danielandresarcones/ab-upt-uq"
+version: "0.1.0"
+date-released: "2026-12-09"
+keywords:
+  - neural surrogate
+  - uncertainty quantification
+  - deep ensembles
+  - linear elasticity
+  - AB-UPT
+  - FEniCSx
+references:
+  - type: article
+    title: "AB-UPT: Scaling Neural CFD Surrogates for High-Fidelity Automotive Aerodynamics Simulations via Anchored-Branched Universal Physics Transformers"
+    authors:
+      - family-names: Alkin
+        given-names: Benedikt
+      - family-names: Bleeker
+        given-names: Maurits
+      - family-names: Kurle
+        given-names: Richard
+      - family-names: Kronlachner
+        given-names: Tobias
+      - family-names: Sonnleitner
+        given-names: Reinhard
+      - family-names: Dorfer
+        given-names: Matthias
+      - family-names: Brandstetter
+        given-names: Johannes
+    year: 2025
+    identifiers:
+      - type: other
+        value: "arXiv:2502.09692"
+    url: "https://arxiv.org/abs/2502.09692"
+  - type: software
+    title: "Noether: A PyTorch-based Framework for Engineering AI"
+    authors:
+      - name: "Emmi AI"
+    version: "2026.4.0"
+    url: "https://github.com/Emmi-AI/noether"
+    license-url: "https://github.com/Emmi-AI/noether/blob/main/LICENSE.txt"

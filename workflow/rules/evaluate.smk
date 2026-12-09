@@ -96,3 +96,13 @@ rule promote_results:
     shell:
         "cp {input.metrics} {output.metrics} && cp {input.table} {output.table}"
         " && for f in {input.figures}; do cp $f results/figures/; done"
+
+
+# Not part of `all`: rewrites the generated results block of the git-tracked README from
+# the promoted results table (run after `promote_results`). CI runs it with --check.
+rule update_readme:
+    """Insert results/results_table.md into README.md between the results markers."""
+    input:
+        table="results/results_table.md",
+    shell:
+        "python -m elasticity_abupt.readme --readme README.md --table {input.table}"
