@@ -1,0 +1,190 @@
+"""Train one AB-UPT ensemble member with Noether.
+
+The Noether experiment YAML (``configs/noether/abupt_elasticity.yaml``) holds the model,
+data pipeline, trainer and callbacks; this module only fills its ``params`` node from
+the project config (``config/config.yaml`` sections ``model`` and ``training``), checks
+the anchor counts against the exported data, and hands the resolved config to Noether's
+``HydraRunner`` (the same entry point ``noether-train`` uses). Members differ only in
+``seed``.
+
+Usage (Snakemake rule ``train_member``)::
+
+    python -m elasticity_abupt.train --config config/config.yaml [--config config/smoke.yaml] \\
+        --data-dir data/full --models-dir results/full/models --seed 0
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import time
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+import torch
+import yaml
+from omegaconf import OmegaConf
+
+from elasticity_abupt.export import GEOMETRY_FEATURE_DIM
+
+STAGE_TRAIN = "train"
+
+
+def load_project_config(paths: list[Path]) -> dict[str, Any]:
+    """Load ``config/config.yaml`` and deep-merge overlays (as Snakemake does)."""
+    merged = OmegaConf.create({})
+    for path in paths:
+        merged = OmegaConf.merge(merged, OmegaConf.create(yaml.safe_load(Path(path).read_text())))
+    return OmegaConf.to_container(merged, resolve=True)  # type: ignore[return-value]
+
+
+def add_project_args(parser: argparse.ArgumentParser) -> None:
+    """Project config either as YAML files (merged in order) or as a JSON string."""
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--config", type=Path, action="append", help="config YAML (+ overlays)")
+    group.add_argument("--project-json", help="JSON with the `model` and `training` sections")
+
+
+def project_from_args(args: argparse.Namespace) -> dict[str, Any]:
+    """Project config from :func:`add_project_args` arguments."""
+    if args.project_json is not None:
+        return json.loads(args.project_json)  # type: ignore[no-any-return]
+    return load_project_config(args.config)
+
+
+def resolve_accelerator(requested: str) -> str:
+    """``auto`` -> ``gpu`` if CUDA is available, else ``cpu``."""
+    if requested == "auto":
+        return "gpu" if torch.cuda.is_available() else "cpu"
+    return requested
+
+
+def build_params(
+    project: Mapping[str, Any], data_dir: Path, models_dir: Path, seed: int
+) -> dict[str, Any]:
+    """Values for the ``params`` node of the Noether experiment YAML."""
+    model, training = project["model"], project["training"]
+    accelerator = resolve_accelerator(training.get("accelerator", "auto"))
+    return {
+        "seed": int(seed),
+        "accelerator": accelerator,
+        "num_workers": int(training["num_workers"]),
+        "output_path": str(models_dir),
+        "run_id": f"seed{seed}",
+        "dataset_root": str(Path(data_dir) / "noether"),
+        "stats_file": str(Path(data_dir) / "norm_stats.json"),
+        "hidden_dim": int(model["hidden_dim"]),
+        "num_heads": int(model["num_heads"]),
+        "geometry_depth": int(model["geometry_depth"]),
+        "physics_blocks": list(model["physics_blocks"]),
+        "decoder_blocks": int(model["decoder_blocks"]),
+        "supernode_radius": float(model["supernode_radius"]),
+        "geometry_features_dim": GEOMETRY_FEATURE_DIM if model["geometry_features"] else None,
+        "num_geometry_points": int(model["num_geometry_points"]),
+        "num_geometry_supernodes": int(model["num_geometry_supernodes"]),
+        "num_surface_anchor_points": int(model["num_surface_anchor_points"]),
+        "num_volume_anchor_points": int(model["num_volume_anchor_points"]),
+        "precision": training["precision_gpu"] if accelerator == "gpu" else "float32",
+        "max_epochs": int(training["max_epochs"]),
+        "batch_size": int(training["batch_size"]),
+        "lr": float(training["lr"]),
+        "weight_decay": float(training["weight_decay"]),
+        "eval_every_n_epochs": int(training["eval_every_n_epochs"]),
+        "loss_weights": {k: float(v) for k, v in training["loss_weights"].items()},
+    }
+
+
+def resolve_experiment(experiment: Path, params: Mapping[str, Any]) -> dict[str, Any]:
+    """Fill ``params`` into the experiment YAML and resolve all interpolations.
+
+    Helper nodes (``params`` and keys starting with ``_``) are dropped from the result.
+    """
+    cfg = OmegaConf.load(experiment)
+    cfg.params = OmegaConf.create(dict(params))
+    resolved: dict[str, Any] = OmegaConf.to_container(cfg, resolve=True)  # type: ignore[assignment]
+    return {k: v for k, v in resolved.items() if k != "params" and not k.startswith("_")}
+
+
+def check_anchor_counts(index: Mapping[str, Any], params: Mapping[str, Any]) -> None:
+    """Fail early if anchors/supernodes exceed the smallest sample of the train/val splits.
+
+    ``DefaultCollator`` stacks anchors and the geometry encoder reshapes supernodes per
+    sample, so every training sample must provide at least that many points.
+    """
+    ids = index["splits"]["train"] + index["splits"]["val"]
+    counts = [index["counts"][s] for s in ids]
+    limits = {
+        "num_surface_anchor_points": ("n_hole", min(c["n_hole"] for c in counts)),
+        "num_volume_anchor_points": ("n_nodes", min(c["n_nodes"] for c in counts)),
+        "num_geometry_supernodes": ("n_boundary", min(c["n_boundary"] for c in counts)),
+    }
+    for key, (count_name, smallest) in limits.items():
+        if params[key] > smallest:
+            raise ValueError(
+                f"{key}={params[key]} exceeds the smallest {count_name}={smallest} in the "
+                "train/val splits; lower it in config.model (or refine the mesh)."
+            )
+
+
+def count_parameters(model_config: Mapping[str, Any]) -> int:
+    """Number of trainable parameters of the configured model (built on CPU)."""
+    from noether.core.schemas.models import AnchorBranchedUPTConfig
+
+    from elasticity_abupt.model import GeometryFeatureABUPT
+
+    cfg = AnchorBranchedUPTConfig(
+        **{k: v for k, v in model_config.items() if k != "optimizer_config"}
+    )
+    model = GeometryFeatureABUPT(config=cfg)
+    return sum(p.numel() for p in model.parameters() if p.requires_grad)
+
+
+def train_member(
+    project: Mapping[str, Any], experiment: Path, data_dir: Path, models_dir: Path, seed: int
+) -> dict[str, Any]:
+    """Train one member; returns a summary (also written to ``seed{seed}/train_summary.json``)."""
+    from noether.training.runners import HydraRunner
+
+    params = build_params(project, data_dir, models_dir, seed)
+    index = json.loads((Path(data_dir) / "noether" / "index.json").read_text())
+    check_anchor_counts(index, params)
+    config = resolve_experiment(experiment, params)
+    run_dir = Path(models_dir) / f"seed{seed}"
+    if (run_dir / STAGE_TRAIN).exists():  # fresh, reproducible run on re-execution
+        shutil.rmtree(run_dir / STAGE_TRAIN)
+    n_params = count_parameters(config["model"])
+    start = time.perf_counter()
+    HydraRunner().run(config)
+    summary = {
+        "seed": seed,
+        "num_parameters": n_params,
+        "train_wall_time_s": time.perf_counter() - start,
+        "accelerator": params["accelerator"],
+        "precision": params["precision"],
+        "max_epochs": params["max_epochs"],
+        "num_train_samples": len(index["splits"]["train"]),
+    }
+    (run_dir / "train_summary.json").write_text(json.dumps(summary, indent=2))
+    return summary
+
+
+def main(argv: list[str] | None = None) -> None:
+    """CLI entry point used by the Snakemake ``train_member`` rule."""
+    parser = argparse.ArgumentParser(description="Train one AB-UPT ensemble member.")
+    add_project_args(parser)
+    parser.add_argument(
+        "--experiment", type=Path, default=Path("configs/noether/abupt_elasticity.yaml")
+    )
+    parser.add_argument("--data-dir", type=Path, required=True)
+    parser.add_argument("--models-dir", type=Path, required=True)
+    parser.add_argument("--seed", type=int, required=True)
+    args = parser.parse_args(argv)
+    project = project_from_args(args)
+    summary = train_member(project, args.experiment, args.data_dir, args.models_dir, args.seed)
+    print(json.dumps(summary))
+
+
+if __name__ == "__main__":
+    main()
