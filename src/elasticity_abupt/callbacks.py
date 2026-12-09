@@ -10,7 +10,9 @@ normalisers and written in the raw node order.
 
 Two output modes:
 
-* ``member`` (ensemble members): one pass, contract §5 prediction file.
+* ``member`` (ensemble members): one pass, contract §5 prediction file. With
+  ``model_type: transolver`` the pass is a plain Transolver forward on all nodes (no
+  anchors/queries; Transolver needs every point at once).
 * ``method`` (``gaussian_nll`` baseline, see :mod:`elasticity_abupt.nll`): ``K`` passes
   with different anchor subsets of ``anchor_fraction`` x the training anchor count; the
   model's ``{field}_logvar`` outputs are turned into physical variances and combined by
@@ -61,6 +63,8 @@ class PredictionWriterCallbackConfig(PeriodicDataIteratorCallbackConfig):
     """Seed of the anchor subsets (sample index is added)."""
     forward_properties: list[str]
     """Batch keys forwarded to the model besides anchors/queries."""
+    model_type: Literal["abupt", "transolver"] = "abupt"
+    """``abupt``: anchor/query inference. ``transolver``: one forward over all nodes."""
     output_format: Literal["member", "method"] = "member"
     """``member``: §5 file, one pass. ``method``: §7 file from K Gaussian-head passes."""
     method_name: str = "gaussian_nll"
@@ -153,7 +157,11 @@ class PredictionWriterCallback(PeriodicDataIteratorCallback):
             "seed": self.cfg.member_seed,
             "split": self.cfg.split_name,
         }
-        if self.cfg.output_format == "member":
+        if self.cfg.model_type == "transolver":
+            preds = self._transolver_pass(batch, trainer_model)
+            arrays = {key: self._denorm(key, preds[key]) for key in OUTPUT_PATHS}
+            write_prediction_file(Path(self.cfg.output_dir) / f"{sample_id}.h5", arrays, attrs)
+        elif self.cfg.output_format == "member":
             preds = self._predict_pass(batch, trainer_model, generator, fraction=1.0)
             arrays = {key: self._denorm(key, preds[key]) for key in OUTPUT_PATHS}
             write_prediction_file(Path(self.cfg.output_dir) / f"{sample_id}.h5", arrays, attrs)
@@ -182,6 +190,15 @@ class PredictionWriterCallback(PeriodicDataIteratorCallback):
             model, base, queries, self.cfg.query_chunk_size, self.trainer.autocast_context
         )
         return {key: value[0] for key, value in preds.items()}
+
+    def _transolver_pass(
+        self, batch: dict[str, torch.Tensor], model: torch.nn.Module
+    ) -> dict[str, torch.Tensor]:
+        """Transolver forward on all surface and volume nodes; normalised outputs (N, d)."""
+        inputs = {k: batch[k] for k in self.cfg.forward_properties if k in batch}
+        with self.trainer.autocast_context:
+            out = model(**inputs)
+        return {key: value[0].float() for key, value in out.items()}
 
     def _denorm(self, key: str, value: torch.Tensor) -> np.ndarray:
         """De-normalise a normalised field to physical units."""

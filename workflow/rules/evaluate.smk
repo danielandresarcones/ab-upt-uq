@@ -40,6 +40,29 @@ rule aggregate_ensemble:
         " --seeds {params.seeds} --ddof {params.ddof} > {log} 2>&1"
 
 
+rule aggregate_transolver_ensemble:
+    """Transolver members (same seeds as the AB-UPT ensemble) -> methods/transolver_ensemble."""
+    input:
+        splits=f"{DATA}/splits.json",
+        members=expand(
+            f"{RESULTS}/predictions_transolver/seed{{seed}}/done.txt",
+            seed=ENSEMBLE_SEEDS,
+        ),
+    output:
+        f"{RESULTS}/methods/transolver_ensemble/done.txt",
+    params:
+        seeds=" ".join(str(s) for s in ENSEMBLE_SEEDS),
+        splits=" ".join(EVAL_SPLITS),
+        ddof=config["ensemble"].get("std_ddof", 0),
+    log:
+        f"{RESULTS}/logs/aggregate_transolver_ensemble.log",
+    shell:
+        "python -m elasticity_abupt.ensemble --results-dir {RESULTS}"
+        " --splits-file {input.splits} --splits {params.splits}"
+        " --seeds {params.seeds} --ddof {params.ddof}"
+        " --predictions predictions_transolver --method transolver_ensemble > {log} 2>&1"
+
+
 rule evaluate:
     """All UQ methods -> metrics.json, per-sample CSVs and figures."""
     input:

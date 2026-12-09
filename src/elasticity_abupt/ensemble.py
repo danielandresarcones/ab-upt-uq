@@ -57,15 +57,23 @@ def aggregate_members(
 
 
 def aggregate_sample(
-    results_dir: Path, seeds: Sequence[int], split: str, sample_id: str, ddof: int = 0
+    results_dir: Path,
+    seeds: Sequence[int],
+    split: str,
+    sample_id: str,
+    ddof: int = 0,
+    predictions: str = "predictions",
+    method: str = METHOD_NAME,
 ) -> UQPrediction:
     """Aggregate all members' predictions of one sample."""
     members = [
-        read_member_prediction(member_prediction_path(results_dir, s, split, sample_id))
+        read_member_prediction(
+            member_prediction_path(results_dir, s, split, sample_id, predictions)
+        )
         for s in seeds
     ]
     mean, std = aggregate_members(members, ddof=ddof)
-    return UQPrediction(sample_id, split, METHOD_NAME, mean, std)
+    return UQPrediction(sample_id, split, method, mean, std)
 
 
 def aggregate_ensemble(
@@ -74,6 +82,8 @@ def aggregate_ensemble(
     split_names: Sequence[str],
     seeds: Sequence[int],
     ddof: int = 0,
+    predictions: str = "predictions",
+    method: str = METHOD_NAME,
 ) -> Path:
     """Write §7 ensemble outputs for every sample of the requested splits.
 
@@ -83,18 +93,22 @@ def aggregate_ensemble(
         split_names: Splits to aggregate, e.g. ``("test", "ood")``.
         seeds: Member seeds; every member must have predicted every sample.
         ddof: Std degrees of freedom, see module docstring.
+        predictions: Members' prediction directory below ``results_dir``.
+        method: Method name (output directory and file attribute).
 
     Returns:
-        The method directory ``results/{run}/methods/ensemble`` (sentinel written last).
+        The method directory ``results/{run}/methods/{method}`` (sentinel written last).
     """
-    method_dir = Path(results_dir) / "methods" / METHOD_NAME
+    method_dir = Path(results_dir) / "methods" / method
     attrs = {"seeds": np.asarray(seeds, dtype=np.int64), "n_members": len(seeds), "ddof": ddof}
     for split in split_names:
         for sample_id in splits[split]:
-            prediction = aggregate_sample(results_dir, seeds, split, sample_id, ddof)
+            prediction = aggregate_sample(
+                results_dir, seeds, split, sample_id, ddof, predictions, method
+            )
             write_method_output(method_output_path(method_dir, split, sample_id), prediction, attrs)
     (method_dir / "done.txt").write_text(
-        f"method={METHOD_NAME} seeds={list(seeds)} splits={list(split_names)} ddof={ddof}\n"
+        f"method={method} seeds={list(seeds)} splits={list(split_names)} ddof={ddof}\n"
     )
     return method_dir
 
@@ -106,6 +120,8 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--splits", nargs="+", default=["test", "ood"])
     parser.add_argument("--seeds", nargs="+", type=int, required=True)
     parser.add_argument("--ddof", type=int, default=0)
+    parser.add_argument("--predictions", default="predictions", help="members' directory")
+    parser.add_argument("--method", default=METHOD_NAME, help="output method name")
     return parser.parse_args(argv)
 
 
@@ -113,7 +129,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     """CLI entry point."""
     args = _parse_args(argv)
     splits = json.loads(args.splits_file.read_text())
-    out = aggregate_ensemble(args.results_dir, splits, args.splits, args.seeds, args.ddof)
+    out = aggregate_ensemble(
+        args.results_dir, splits, args.splits, args.seeds, args.ddof, args.predictions, args.method
+    )
     print(f"wrote ensemble outputs to {out}")
 
 

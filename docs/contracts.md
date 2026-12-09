@@ -64,8 +64,10 @@ only by `elasticity_abupt.dataset.ElasticityDataset`.
   `geometry_position (Nb, 2)`, `geometry_features (Nb, 6)` (one-hot boundary type +
   outward normal), `surface_position (Nh, 2)`, `surface_hoop_stress (Nh, 1)`,
   `surface_von_mises (Nh, 1)`, `volume_position (N, 2)`, `volume_displacement (N, 2)`,
-  `volume_von_mises (N, 1)`, `traction (2,)`. Row order = raw `boundary/node_ids`,
-  `hole/node_ids` and `mesh/nodes` respectively.
+  `volume_von_mises (N, 1)`, `traction (2,)`, and for the Transolver baseline
+  `volume_node_features (N, 7)` (one-hot interior / clamped / loaded / free outer / hole +
+  outward normal, zero inside) and `surface_normals (Nh, 2)`. Row order = raw
+  `boundary/node_ids`, `hole/node_ids` and `mesh/nodes` respectively.
 * `index.json`: `{"splits": {split: [ids]}, "counts": {id: {n_nodes, n_hole, n_boundary}}}`.
 
 `norm_stats.json` (§3) uses Noether's `FieldNormalizer` keys: `raw_pos_min`/`raw_pos_max`
@@ -109,5 +111,9 @@ with `.../mean` and `.../std` datasets per field (e.g. `volume/von_mises/mean`,
   (our implementation, `elasticity_abupt.nll`); std combines aleatoric variance and the
   spread over K anchor subsets. Extra datasets `{field}/std_aleatoric` and
   `{field}/std_anchor` hold the two components.
+
+* `method = transolver_ensemble` (Phase 3b baseline): deep ensemble of Noether
+  Transolvers over the same seeds, aggregated like `ensemble` from §5 member predictions
+  in `results/{run}/predictions_transolver/seed{seed}/{split}/{sample_id}.h5`.
 
 A sentinel `results/{run}/methods/{method}/done.txt` marks a complete method output.

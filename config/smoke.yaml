@@ -29,6 +29,14 @@ training:
   num_workers: 0
   query_chunk_size: 512
 
+transolver:
+  hidden_dim: 32
+  depth: 2
+  num_heads: 2
+  num_slices: 8
+  num_surface_points: 16
+  num_volume_points: 128
+
 gaussian_nll:
   warmup_epochs_mse_only: 1
   num_anchor_passes: 2
