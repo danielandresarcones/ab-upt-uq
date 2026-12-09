@@ -58,6 +58,9 @@ training: {}
 # --- Phase 3: ensemble + evaluation --------------------------------------------
 ensemble:
   seeds: [0, 1, 2, 3, 4]
+  std_ddof: 0           # predictive std over members: 0 = population (mixture), 1 = unbiased
 evaluation:
   coverage_k: 2.0       # coverage of mean +/- k * std
-  methods: [ensemble]   # UQ methods to evaluate (baseline `uq_recipe` planned)
+  methods: [ensemble]   # UQ methods to evaluate (baseline `uq_recipe` planned); first = primary
+  id_split: test        # in-distribution evaluation split
+  ood_split: ood        # out-of-distribution evaluation split

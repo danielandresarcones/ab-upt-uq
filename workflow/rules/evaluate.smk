@@ -1,7 +1,93 @@
 # Ensemble aggregation, UQ metrics and figures (Phase 3).
-# Placeholder: populated in the corresponding feature branch.
+#
+# Members (train.smk `predict_member`) -> methods/ensemble (contract §7) -> metrics.json
+# + figures. Every method listed in config.evaluation.methods is evaluated identically;
+# methods other than `ensemble` must provide their own rule producing
+# `{RESULTS}/methods/{method}/done.txt` (e.g. the planned `uq_recipe` baseline).
+
+EVAL = config["evaluation"]
+ENSEMBLE_SEEDS = config["ensemble"]["seeds"]
+EVAL_METHODS = EVAL["methods"]
+EVAL_SPLITS = [EVAL["id_split"], EVAL["ood_split"]]
+KEY_FIGURES = ["key_uncertainty_vs_error", "examples_id_ood"]
+# Promoted (git-tracked) results always come from the full run, never from smoke.
+PROMOTE_FROM = "results/full"
+
+
+rule aggregate_ensemble:
+    """Member predictions -> predictive mean/std per node (population std by default)."""
+    input:
+        splits=f"{DATA}/splits.json",
+        members=expand(
+            f"{RESULTS}/predictions/seed{{seed}}/done.txt", seed=ENSEMBLE_SEEDS
+        ),
+    output:
+        f"{RESULTS}/methods/ensemble/done.txt",
+    params:
+        seeds=" ".join(str(s) for s in ENSEMBLE_SEEDS),
+        splits=" ".join(EVAL_SPLITS),
+        ddof=config["ensemble"].get("std_ddof", 0),
+    log:
+        f"{RESULTS}/logs/aggregate_ensemble.log",
+    shell:
+        "python -m elasticity_abupt.ensemble --results-dir {RESULTS}"
+        " --splits-file {input.splits} --splits {params.splits}"
+        " --seeds {params.seeds} --ddof {params.ddof} > {log} 2>&1"
+
+
+rule evaluate:
+    """All UQ methods -> metrics.json, per-sample CSVs and figures."""
+    input:
+        splits=f"{DATA}/splits.json",
+        methods=expand(f"{RESULTS}/methods/{{method}}/done.txt", method=EVAL_METHODS),
+    output:
+        metrics=f"{RESULTS}/metrics.json",
+        figures=expand(
+            f"{RESULTS}/figures/{{name}}.{{ext}}",
+            name=KEY_FIGURES + [f"examples_id_ood_{m}" for m in EVAL_METHODS[1:]],
+            ext=["png", "pdf"],
+        ),
+        per_sample=expand(f"{RESULTS}/per_sample/{{method}}.csv", method=EVAL_METHODS),
+    params:
+        methods=" ".join(EVAL_METHODS),
+        seeds=" ".join(str(s) for s in ENSEMBLE_SEEDS),
+    log:
+        f"{RESULTS}/logs/evaluate.log",
+    shell:
+        "python -m elasticity_abupt.evaluate --data-dir {DATA} --results-dir {RESULTS}"
+        " --methods {params.methods} --seeds {params.seeds}"
+        " --coverage-k {EVAL[coverage_k]} --id-split {EVAL[id_split]}"
+        " --ood-split {EVAL[ood_split]} --run-name {RUN} > {log} 2>&1"
+
+
+rule results_table:
+    """Markdown results table rendered from metrics.json (source for the README)."""
+    input:
+        f"{RESULTS}/metrics.json",
+    output:
+        f"{RESULTS}/results_table.md",
+    shell:
+        "python -m elasticity_abupt.report {input} --output {output}"
 
 
 rule evaluate_all:
     input:
-        [],
+        rules.evaluate.output,
+        rules.results_table.output,
+
+
+# Not part of `all`: the promoted files are tracked in git, so they are only updated
+# deliberately (`snakemake --cores 1 promote_results`) after a full run.
+rule promote_results:
+    """Copy the full run's metrics, results table and key figures to results/."""
+    input:
+        metrics=f"{PROMOTE_FROM}/metrics.json",
+        table=f"{PROMOTE_FROM}/results_table.md",
+        figures=expand(f"{PROMOTE_FROM}/figures/{{name}}.png", name=KEY_FIGURES),
+    output:
+        metrics="results/metrics.json",
+        table="results/results_table.md",
+        figures=expand("results/figures/{name}.png", name=KEY_FIGURES),
+    shell:
+        "cp {input.metrics} {output.metrics} && cp {input.table} {output.table}"
+        " && for f in {input.figures}; do cp $f results/figures/; done"
