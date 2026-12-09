@@ -9,7 +9,7 @@ All paths are relative to the repository root; `{run}` is `config["run_name"]`
 ## 1. Raw FE sample — `data/{run}/raw/{family}/{sample_id}.h5`
 
 `sample_id` is `"{family}{index:04d}"`, e.g. `A0007`. One file per sample, written by
-`elasticity_abupt.solver` (Phase 1). Floats are `float64`, integers `int64`.
+`elasticity_abupt.generate` using `elasticity_abupt.solver` (Phase 1). Floats are `float64`, integers `int64`.
 
 "Nodes" are the degrees-of-freedom points of the P2 displacement space (mesh vertices +
 edge midpoints), so every nodal field lives on the same point set.
@@ -17,11 +17,12 @@ edge midpoints), so every nodal field lives on the same point set.
 | Path | Shape | Meaning |
 |---|---|---|
 | `attrs`: `family`, `sample_id`, `seed`, `n_nodes`, `n_cells`, `element_degree`, `youngs_modulus`, `poisson_ratio`, `h_global`, `h_hole`, `mesh_size` (mean edge length), `solve_time_s` | scalar | metadata |
+| `attrs` (extra): `mesh_time_s` (scalar), `pin_point` (2,) | | meshing wall time; location of the node with u_y = 0 |
 | `mesh/nodes` | (N, 2) | node coordinates |
 | `mesh/cells` | (M, 6) | P2 triangle connectivity into `mesh/nodes` (3 vertices first, then edge midpoints) |
 | `mesh/cells_linear` | (M, 3) | vertex-only connectivity (for plotting / triangulations) |
 | `boundary/node_ids` | (Nb,) | indices of all boundary nodes |
-| `boundary/type` | (Nb,) | 0 = clamped (left edge), 1 = loaded (right edge), 2 = traction-free outer (top/bottom), 3 = traction-free hole |
+| `boundary/type` | (Nb,) | 0 = clamped (left edge; roller u_x = 0, corners included), 1 = loaded (right edge), 2 = traction-free outer (top/bottom), 3 = traction-free hole |
 | `boundary/normals` | (Nb, 2) | outward unit normal at each boundary node |
 | `hole/node_ids` | (Nh,) | indices of hole-boundary nodes, ordered counter-clockwise per hole |
 | `hole/hole_index` | (Nh,) | which hole each node belongs to (0, 1, ...) |
@@ -34,6 +35,11 @@ edge midpoints), so every nodal field lives on the same point set.
 | `fields/von_mises` | (N,) | plane-stress von Mises |
 | `hole_fields/hoop_stress` | (Nh,) | sigma_tt = t . sigma . t at hole nodes |
 | `hole_fields/von_mises` | (Nh,) | von Mises at hole nodes |
+
+Supports: left edge u_x = 0 with an equilibrating parabolic shear traction
+(0, -6 t_y (y/H)(1 - y/H)) (resultant -t_y H), and
+one node at `pin_point` with u_y = 0. The applied vertical load is balanced by the left-edge
+shear, so the pin reaction is zero and there is no point-load singularity (see `solver.py`).
 
 ## 2. Split manifest — `data/{run}/splits.json`
 
