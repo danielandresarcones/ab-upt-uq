@@ -14,7 +14,13 @@ TRAINING = config["training"]
 MEMBER_SEEDS = config["ensemble"]["seeds"]
 NOETHER_EXPERIMENT = config["model"]["experiment"]
 # Merged project config (incl. --configfile overlays) handed to the Python entry points.
-PROJECT_JSON = json.dumps({"model": config["model"], "training": TRAINING})
+PROJECT_JSON = json.dumps(
+    {
+        "model": config["model"],
+        "training": TRAINING,
+        "gaussian_nll": config["gaussian_nll"],
+    }
+)
 RAW_SAMPLES = [
     f"{DATA}/raw/{family}/{family}{i:04d}.h5"
     for family, n in config["samples"].items()
@@ -84,6 +90,51 @@ rule predict_member:
         " --experiment {input.experiment} --data-dir {DATA}"
         " --models-dir {RESULTS}/models --results-dir {RESULTS}"
         " --seed {wildcards.seed} --splits {params.splits} > {log} 2>&1"
+
+
+rule train_nll:
+    """Gaussian-NLL baseline: one AB-UPT with log-variance outputs (models/nll/train)."""
+    input:
+        index=rules.export.output.index,
+        stats=rules.export.output.stats,
+        experiment=NOETHER_EXPERIMENT,
+    output:
+        f"{RESULTS}/models/nll/train_summary.json",
+    params:
+        project=PROJECT_JSON,
+        seed=config["gaussian_nll"]["seed"],
+    threads: max(1, int(TRAINING["num_workers"]))
+    resources:
+        gpu=USES_GPU,
+    log:
+        f"{RESULTS}/logs/train_nll.log",
+    shell:
+        "python -m elasticity_abupt.train --project-json '{params.project}'"
+        " --experiment {input.experiment} --data-dir {DATA}"
+        " --models-dir {RESULTS}/models --seed {params.seed} --variant nll > {log} 2>&1"
+
+
+rule predict_nll:
+    """Gaussian-NLL baseline -> contract §7 files in methods/gaussian_nll."""
+    input:
+        summary=rules.train_nll.output,
+        experiment=NOETHER_EXPERIMENT,
+    output:
+        f"{RESULTS}/methods/gaussian_nll/done.txt",
+    params:
+        project=PROJECT_JSON,
+        seed=config["gaussian_nll"]["seed"],
+        splits=" ".join(TRAINING["predict_splits"]),
+    threads: max(1, int(TRAINING["num_workers"]))
+    resources:
+        gpu=USES_GPU,
+    log:
+        f"{RESULTS}/logs/predict_nll.log",
+    shell:
+        "python -m elasticity_abupt.predict --project-json '{params.project}'"
+        " --experiment {input.experiment} --data-dir {DATA}"
+        " --models-dir {RESULTS}/models --results-dir {RESULTS}"
+        " --seed {params.seed} --splits {params.splits} --variant nll > {log} 2>&1"
 
 
 rule training_curves:

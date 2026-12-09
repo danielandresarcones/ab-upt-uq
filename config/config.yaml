@@ -91,12 +91,25 @@ training:
   predict_splits: [val, test, ood]
   gpu_jobs: 1                     # concurrent GPU jobs (Snakemake resource `gpu`)
 
+# --- UQ baseline: single AB-UPT with a Gaussian (mean + log-variance) head ----------
+# Our implementation of the approach of Noether's recipes/uncertainty_quantification
+# (docs/adaptation_plan.md §4, elasticity_abupt.nll). Same model size, data and epochs
+# as one ensemble member; defaults from the recipe, beta = 0.5 (Seitzer et al. 2022).
+gaussian_nll:
+  seed: 0
+  beta_nll: 0.5
+  mse_loss_weight: 0.1
+  variance_regularization: 0.01
+  warmup_epochs_mse_only: 10
+  num_anchor_passes: 10         # inference: anchor subsets K (recipe default)
+  anchor_fraction: 0.8          # anchors per pass / training anchor count (recipe default)
+
 # --- Phase 3: ensemble + evaluation --------------------------------------------
 ensemble:
   seeds: [0, 1, 2, 3, 4]
   std_ddof: 0           # predictive std over members: 0 = population (mixture), 1 = unbiased
 evaluation:
   coverage_k: 2.0       # coverage of mean +/- k * std
-  methods: [ensemble]   # UQ methods to evaluate (baseline `uq_recipe` planned); first = primary
+  methods: [ensemble, gaussian_nll]   # UQ methods to evaluate; first = primary
   id_split: test        # in-distribution evaluation split
   ood_split: ood        # out-of-distribution evaluation split

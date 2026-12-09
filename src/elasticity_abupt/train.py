@@ -7,6 +7,10 @@ the anchor counts against the exported data, and hands the resolved config to No
 ``HydraRunner`` (the same entry point ``noether-train`` uses). Members differ only in
 ``seed``.
 
+``--variant nll`` trains the single-model Gaussian-NLL baseline instead
+(:mod:`elasticity_abupt.nll`): same experiment, data and model size, plus log-variance
+outputs and the beta-NLL trainer (config section ``gaussian_nll``); run id ``nll``.
+
 Usage (Snakemake rule ``train_member``)::
 
     python -m elasticity_abupt.train --config config/config.yaml [--config config/smoke.yaml] \\
@@ -28,8 +32,17 @@ import yaml
 from omegaconf import OmegaConf
 
 from elasticity_abupt.export import GEOMETRY_FEATURE_DIM
+from elasticity_abupt.nll import add_logvar_outputs
 
 STAGE_TRAIN = "train"
+VARIANTS = ("member", "nll")
+NLL_RUN_ID = "nll"
+NLL_TRAINER_KEYS = (
+    "beta_nll",
+    "mse_loss_weight",
+    "variance_regularization",
+    "warmup_epochs_mse_only",
+)
 
 
 def load_project_config(paths: list[Path]) -> dict[str, Any]:
@@ -52,6 +65,31 @@ def project_from_args(args: argparse.Namespace) -> dict[str, Any]:
     if args.project_json is not None:
         return json.loads(args.project_json)  # type: ignore[no-any-return]
     return load_project_config(args.config)
+
+
+def run_id_for(variant: str, seed: int) -> str:
+    """Noether run id (directory under ``models_dir``) of a training run."""
+    return NLL_RUN_ID if variant == "nll" else f"seed{seed}"
+
+
+def apply_variant(
+    config: dict[str, Any], variant: str, project: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Turn the resolved ensemble-member experiment into the requested variant."""
+    if variant not in VARIANTS:
+        raise ValueError(f"unknown variant {variant!r}; expected one of {VARIANTS}")
+    if variant == "member":
+        return config
+    nll = project["gaussian_nll"]
+    config = dict(config)
+    config["model"] = {**config["model"], "data_specs": add_logvar_outputs(config["data_specs"])}
+    config["trainer"] = {
+        **config["trainer"],
+        "kind": "elasticity_abupt.nll.GaussianNLLTrainer",
+        **{key: nll[key] for key in NLL_TRAINER_KEYS},
+    }
+    config["name"] = f"abupt-elasticity-{NLL_RUN_ID}"
+    return config
 
 
 def resolve_accelerator(requested: str) -> str:
@@ -146,16 +184,22 @@ def count_parameters(model_config: Mapping[str, Any]) -> int:
 
 
 def train_member(
-    project: Mapping[str, Any], experiment: Path, data_dir: Path, models_dir: Path, seed: int
+    project: Mapping[str, Any],
+    experiment: Path,
+    data_dir: Path,
+    models_dir: Path,
+    seed: int,
+    variant: str = "member",
 ) -> dict[str, Any]:
-    """Train one member; returns a summary (also written to ``seed{seed}/train_summary.json``)."""
+    """Train one run; returns a summary (also written to ``{run_id}/train_summary.json``)."""
     from noether.training.runners import HydraRunner
 
     params = build_params(project, data_dir, models_dir, seed)
+    params["run_id"] = run_id_for(variant, seed)
     index = json.loads((Path(data_dir) / "noether" / "index.json").read_text())
     check_anchor_counts(index, params)
-    config = resolve_experiment(experiment, params)
-    run_dir = Path(models_dir) / f"seed{seed}"
+    config = apply_variant(resolve_experiment(experiment, params), variant, project)
+    run_dir = Path(models_dir) / params["run_id"]
     if (run_dir / STAGE_TRAIN).exists():  # fresh, reproducible run on re-execution
         shutil.rmtree(run_dir / STAGE_TRAIN)
     n_params = count_parameters(config["model"])
@@ -163,6 +207,7 @@ def train_member(
     HydraRunner().run(config)
     summary = {
         "seed": seed,
+        "variant": variant,
         "num_parameters": n_params,
         "train_wall_time_s": time.perf_counter() - start,
         "accelerator": params["accelerator"],
@@ -184,9 +229,12 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--data-dir", type=Path, required=True)
     parser.add_argument("--models-dir", type=Path, required=True)
     parser.add_argument("--seed", type=int, required=True)
+    parser.add_argument("--variant", choices=VARIANTS, default="member")
     args = parser.parse_args(argv)
     project = project_from_args(args)
-    summary = train_member(project, args.experiment, args.data_dir, args.models_dir, args.seed)
+    summary = train_member(
+        project, args.experiment, args.data_dir, args.models_dir, args.seed, args.variant
+    )
     print(json.dumps(summary))
 
 

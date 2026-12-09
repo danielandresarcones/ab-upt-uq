@@ -116,8 +116,13 @@ def test_median_error_sample_lower_median() -> None:
 
 
 def test_uncertainty_scores() -> None:
-    scores = evaluate.uncertainty_scores(np.array([0.0, 1.0, 5.0]))
-    assert scores == {"mean_std_von_mises": 2.0, "max_std_von_mises": 5.0}
+    scores = evaluate.uncertainty_scores(np.array([0.0, 1.0, 5.0]), np.array([4.0, -4.0, 4.0]))
+    assert scores == {
+        "mean_std_von_mises": 2.0,
+        "max_std_von_mises": 5.0,
+        "rel_mean_std_von_mises": 0.5,
+    }
+    assert np.isnan(evaluate.uncertainty_scores(np.ones(2), np.zeros(2))["rel_mean_std_von_mises"])
 
 
 def test_to_jsonable_replaces_non_finite() -> None:

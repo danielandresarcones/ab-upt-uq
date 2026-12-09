@@ -37,7 +37,7 @@ GROUP_STYLE: dict[str, dict[str, object]] = {
 #: Human-readable method names (fallback: the method key itself).
 METHOD_LABELS: dict[str, str] = {
     "ensemble": "Deep ensemble",
-    "uq_recipe": "Noether UQ recipe (baseline)",
+    "gaussian_nll": "Gaussian-NLL head (baseline)",
 }
 
 RC_PARAMS: dict[str, object] = {
