@@ -65,6 +65,10 @@ Written by the inference step of each ensemble member, for `split` in
 | `surface/hoop_stress` | (Nh,) | predicted sigma_tt at hole nodes (same order as raw `hole/node_ids`) |
 | `surface/von_mises` | (Nh,) | predicted von Mises at hole nodes |
 
+A sentinel `results/{run}/predictions/seed{seed}/done.txt` is written once member
+`seed` has predicted every sample of every split above; downstream rules
+(`aggregate_ensemble`) depend on these sentinels only.
+
 Ground truth is always read from the raw sample file, never duplicated.
 
 ## 6. Evaluation outputs
