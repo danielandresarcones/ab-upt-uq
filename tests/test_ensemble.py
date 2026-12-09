@@ -49,11 +49,16 @@ def test_aggregate_ensemble_writes_contract_files(tmp_path: Path) -> None:
     synth = make_synthetic_run(tmp_path, seeds=(0, 1, 2))
     ensemble.main(
         [
-            "--results-dir", str(synth.results_dir),
-            "--splits-file", str(synth.data_dir / "splits.json"),
-            "--seeds", "0", "1", "2",
+            "--results-dir",
+            str(synth.results_dir),
+            "--splits-file",
+            str(synth.data_dir / "splits.json"),
+            "--seeds",
+            "0",
+            "1",
+            "2",
         ]
-    )  # fmt: skip
+    )
     method_dir = synth.results_dir / "methods" / "ensemble"
     assert (method_dir / "done.txt").exists()
     for split in ("test", "ood"):
