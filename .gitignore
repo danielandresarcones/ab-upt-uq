@@ -235,5 +235,6 @@ results/figures/*
 !results/figures/key_uncertainty_vs_error.png
 !results/figures/examples_id_ood.png
 !results/metrics.json
+!results/results_table.md
 # Agent worktrees
 .claude/
