@@ -127,28 +127,34 @@ Run `full`, ensemble seeds [0, 1, 2, 3, 4], ID split `test`, OOD split `ood`. No
 
 | Method | Split | n | rel. L2 u | rel. L2 σ_vM | rel. L2 σ_tt (hole) | rel. err. max σ_vM | dist. argmax σ_vM | rel. err. peak abs(σ_tt) |
 |---|---|---|---|---|---|---|---|---|
-| Deep ensemble | ID | 50 | 0.0263 | 0.0527 | 0.0668 | 0.0276 | 0.0507 | 0.0222 |
-| Deep ensemble | OOD | 100 | 0.0605 | 0.176 | 0.483 | 0.326 | 0.337 | 0.355 |
-| Gaussian-NLL head (baseline) | ID | 50 | 0.0993 | 0.142 | 0.15 | 0.156 | 0.169 | 0.066 |
-| Gaussian-NLL head (baseline) | OOD | 100 | 0.14 | 0.228 | 0.562 | 0.35 | 0.394 | 0.336 |
+| Deep ensemble | ID | 50 | 0.0252 | 0.052 | 0.068 | 0.0311 | 0.0447 | 0.0253 |
+| Deep ensemble | OOD | 100 | 0.0576 | 0.175 | 0.492 | 0.327 | 0.361 | 0.35 |
+| Gaussian-NLL head (baseline) | ID | 50 | 0.101 | 0.152 | 0.152 | 0.119 | 0.191 | 0.0611 |
+| Gaussian-NLL head (baseline) | OOD | 100 | 0.136 | 0.218 | 0.507 | 0.328 | 0.348 | 0.342 |
+| Transolver ensemble (baseline) | ID | 50 | 0.0693 | 0.182 | 0.12 | 0.075 | 0.0943 | 0.0595 |
+| Transolver ensemble (baseline) | OOD | 100 | 0.086 | 0.203 | 0.458 | 0.272 | 0.176 | 0.333 |
 
 **Uncertainty quality** (ρ against the per-sample relative L2 error of σ_vM; coverage pooled over nodes)
 
-| Method | Split | n | Spearman ρ (mean std) | Spearman ρ (max std) | Spearman ρ (load-norm. std) | coverage ±2σ u | coverage ±2σ σ_vM | coverage ±2σ σ_tt (hole) |
-|---|---|---|---|---|---|---|---|---|
-| Deep ensemble | ID | 50 | 0.66 | 0.52 | 0.86 | 0.916 | 0.903 | 0.850 |
-| Deep ensemble | OOD | 100 | 0.37 | 0.20 | 0.62 | 0.759 | 0.739 | 0.483 |
-| Deep ensemble | ID + OOD | 150 | 0.51 | 0.48 | 0.78 | – | – | – |
-| Gaussian-NLL head (baseline) | ID | 50 | 0.47 | 0.27 | 0.67 | 0.995 | 0.983 | 0.985 |
-| Gaussian-NLL head (baseline) | OOD | 100 | -0.14 | -0.13 | 0.39 | 0.992 | 0.932 | 0.731 |
-| Gaussian-NLL head (baseline) | ID + OOD | 150 | -0.16 | -0.19 | 0.34 | – | – | – |
+| Method | Split | n | Spearman ρ (mean std) | Spearman ρ (max std) | Spearman ρ (load-norm. std) | Spearman ρ (physics residual) | coverage ±2σ u | coverage ±2σ σ_vM | coverage ±2σ σ_tt (hole) |
+|---|---|---|---|---|---|---|---|---|---|
+| Deep ensemble | ID | 50 | 0.69 | 0.63 | 0.89 | 0.59 | 0.898 | 0.895 | 0.829 |
+| Deep ensemble | OOD | 100 | 0.45 | 0.32 | 0.68 | -0.09 | 0.768 | 0.732 | 0.483 |
+| Deep ensemble | ID + OOD | 150 | 0.56 | 0.60 | 0.81 | -0.07 | – | – | – |
+| Gaussian-NLL head (baseline) | ID | 50 | 0.54 | 0.38 | 0.65 | 0.47 | 0.992 | 0.982 | 0.986 |
+| Gaussian-NLL head (baseline) | OOD | 100 | 0.13 | 0.11 | 0.37 | 0.05 | 0.991 | 0.947 | 0.763 |
+| Gaussian-NLL head (baseline) | ID + OOD | 150 | 0.06 | -0.01 | 0.39 | 0.11 | – | – | – |
+| Transolver ensemble (baseline) | ID | 50 | 0.46 | 0.53 | 0.59 | 0.49 | 0.790 | 0.655 | 0.546 |
+| Transolver ensemble (baseline) | OOD | 100 | 0.38 | 0.22 | 0.59 | 0.19 | 0.790 | 0.685 | 0.202 |
+| Transolver ensemble (baseline) | ID + OOD | 150 | 0.37 | 0.28 | 0.58 | 0.27 | – | – | – |
 
 **ID-vs-OOD detection**
 
-| Method | AUROC (mean std) | AUROC (max std) | AUROC (load-norm. std) |
-|---|---|---|---|
-| Deep ensemble | 0.68 | 0.74 | 0.85 |
-| Gaussian-NLL head (baseline) | 0.30 | 0.31 | 0.46 |
+| Method | AUROC (mean std) | AUROC (max std) | AUROC (load-norm. std) | AUROC (physics residual) |
+|---|---|---|---|---|
+| Deep ensemble | 0.70 | 0.79 | 0.84 | 0.41 |
+| Gaussian-NLL head (baseline) | 0.33 | 0.31 | 0.49 | 0.43 |
+| Transolver ensemble (baseline) | 0.39 | 0.35 | 0.50 | 0.42 |
 <!-- results:end -->
 
 ![Load-normalised uncertainty vs. error](results/figures/key_uncertainty_vs_error_normalised.png)
