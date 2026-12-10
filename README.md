@@ -83,6 +83,19 @@ Interfaces between stages (HDF5 layouts, splits, prediction files) are specified
   rᵀBr with B = one algebraic-multigrid V-cycle (PETSc GAMG, rigid-body near-null space),
   and compute the exact value with a sparse LU only as a reference (it uses the FE
   solution, so it is the ceiling of any energy-norm indicator, not a deployable score).
+* **AB-UPT + FE stresses** (experiment, in the spirit of NNDFEM, Wang et al. 2024): the
+  network's displacement is the only predicted field; stresses come from it through the
+  FE discretisation in a differentiable PyTorch layer (Dirichlet dofs set to zero,
+  `σ = M⁻¹ C û` with the solver's own L2-projection operators M, C assembled per geometry
+  by dolfinx, a Jacobi-CG solve whose backward pass is the same solve). Training uses the
+  same per-field loss on all nodes, so stresses and displacement are consistent by
+  construction. Each of the 5 members is fine-tuned from the plain member of the same
+  seed: an all-node float32 epoch costs ~15x a plain one, so training from scratch did
+  not fit the time budget (see *Limitations*).
+* **Inference cost**: median time per sample of the FE solve (meshing, assembly, solve,
+  stress projection; single-threaded CPU) vs every surrogate pipeline (GPU forward passes
+  of all members, plus meshing, operator assembly and the FE layer for the FE-stress
+  variant).
 
 ## Pipeline
 
@@ -93,6 +106,7 @@ flowchart LR
         val[validate_fe<br/>Kirsch, convergence, uniform stress] --> gen[generate_sample<br/>A, B, C families]
         gen --> splits[make_splits<br/>ID 80/10/10, OOD = C]
         gen --> sys[assemble_system<br/>K, f per sample]
+        gen --> sop[assemble_stress_operator<br/>M, C per sample]
     end
     subgraph surrogate [AB-UPT with Noether]
         export[export<br/>Noether dataset + train-only norm stats]
@@ -102,16 +116,23 @@ flowchart LR
         tnll --> pnll[predict_nll<br/>K anchor passes]
         export --> ttr[train_transolver x 5 seeds]
         ttr --> ptr[predict_transolver]
+        train --> tfe[train_fe_stress x 5 seeds<br/>fine-tune, FE stress layer]
+        tfe --> pfe[predict_fe_stress]
     end
     subgraph uq [Evaluation]
         agg[aggregate_ensemble<br/>mean, std]
         res[physics_residual<br/>K û - f]
+        bench[benchmark<br/>inference cost vs FE]
         ev[evaluate<br/>metrics.json, figures]
     end
     gen --> export
     splits --> export
     pred --> agg --> ev
     ptr --> agg
+    pfe --> agg
+    sop --> tfe
+    sop --> pfe
+    agg --> bench --> ev
     pnll --> ev
     sys --> res
     agg --> res --> ev
@@ -133,7 +154,10 @@ pytest                                                        # unit + FE valida
 ```
 
 Notes: put Snakemake targets *before* `--configfile` (it takes several values). Training
-uses bf16 mixed precision on GPU; inference runs in float32. All seeds
+uses bf16 mixed precision on GPU, except the FE-stress fine-tuning (float32 with TF32
+matmuls: its loss differentiates the predicted displacement); inference runs in float32.
+The full pipeline takes several hours on a laptop GPU, most of it the FE-stress
+fine-tuning (~40 min per member). Keep the machine awake (e.g. `systemd-inhibit`). All seeds
 are fixed; FE data are bit-reproducible (BLAS pinned to one thread), GPU training is
 reproducible up to floating-point non-determinism of the CUDA kernels.
 
@@ -196,6 +220,11 @@ Run `full`, ensemble seeds [0, 1, 2, 3, 4], ID split `test`, OOD split `ood`. No
 
 ![ID and OOD example: true field, ensemble mean, absolute error, ensemble std](results/figures/examples_id_ood.png)
 
+![FE-stress ensemble: ID and OOD example](results/figures/examples_id_ood_fe_stress_ensemble.png)
+
+*AB-UPT + FE stresses (ensemble), same samples: stresses derived from the predicted
+displacement through the FE operators.*
+
 ![Ensemble std vs. physics residual as predictors of the error](results/figures/residual_vs_std.png)
 
 *Label-free error predictors for the AB-UPT ensemble: ensemble std, load-normalised
@@ -252,8 +281,29 @@ Qualitative reading of the tables and figures above; every number is in the tabl
   in float32, and the energy-norm table shows that rounding even the *exact* FE solution
   to bf16 (the "bf16 floor") stays well below the models' energy-norm errors. Making the
   residual meaningful requires stresses derived from û through the FE operators (next
-  experiment). The ensemble std, in particular its load-normalised
-  version, is the better label-free signal in this setting.
+  bullet). The ensemble std, in particular its load-normalised version, is the better
+  label-free signal in this setting.
+* **Deriving the stresses through the FE operators does not pay off here.** The
+  fine-tuned FE-stress ensemble is less accurate than the plain ensemble on every ID
+  metric, including displacement, and OOD it is mixed: slightly better on hoop stress and
+  on the value of the von Mises maximum, worse on the rest. The first fine-tuning epochs
+  show why: the stresses obtained from the plain members' displacement are far off, so
+  the nodally accurate displacement has inaccurate gradients, and the network has to
+  trade nodal displacement accuracy for consistent gradients. Its exact energy-norm error is
+  lower than that of the plain ensemble, and that error (and its AMG estimate) now ranks
+  the von Mises error somewhat on OOD samples. But it still does not separate OOD from
+  ID, and its displacement intervals under-cover badly. Error is largest, and the ensemble
+  std concentrates, along the clamped edge, where the masked Dirichlet dofs meet the
+  network's displacement. The load-normalised ensemble std remains the best label-free
+  signal.
+* **The speed-up is small and the FE-stress pipeline gives it away.** On ~5k-node 2D
+  meshes a single-threaded FE solve is already fast, so the plain AB-UPT ensemble (five
+  forward passes over all nodes) is only modestly faster than the solver, and the
+  Transolver ensemble somewhat more. The FE-stress variant additionally needs the mesh
+  and the assembled operators of every new geometry plus the FE layer of every member;
+  on top of the forward passes this makes the pipeline slower than solving the FE problem
+  directly. Surrogates pay off
+  where FE solves are expensive (3D, fine meshes, nonlinear problems), not here.
 
 ## Limitations
 
@@ -268,7 +318,15 @@ Qualitative reading of the tables and figures above; every number is in the tabl
   untuned (matched parameter count, AB-UPT training settings).
 * **Residual indicators need an assembled system.** Both residuals need the mesh and
   the assembled K, f of every new geometry, i.e. most of the cost of an FE solve except
-  the solve itself.
+  the solve itself. The same holds for the FE-stress variant (mesh, M and C).
+* **FE-stress members are fine-tuned, not trained from scratch, and break the time
+  budget.** Each member starts from the plain member of the same seed and is fine-tuned
+  for 60 epochs (~40 min each, over the 15-min-per-member budget of the other models;
+  a 15-epoch fine-tune within budget left the validation loss far from converged). Its
+  validation loss levels off as the learning rate decays, but stays above that of the plain
+  members, so a longer or from-scratch schedule might do better. It also trains in float32
+  with TF32 matmuls, the others in bf16. Its unused stress heads still count in the
+  parameter count.
 * **Uncertainty scores are summaries.** Per-sample scores average nodal std over the whole
   plate; the most important failures (stress concentrations at the hole) are local.
 * **Boundary conditions deviate from a single pinned support** (parabolic left-edge shear,

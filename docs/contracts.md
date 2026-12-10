@@ -161,6 +161,9 @@ and timings as per-sample diagnostics (`metrics.json`: `splits.*.diagnostics`).
   dofs `2i+c`, test = stress dofs `3i+c`), each with attr `shape`; `dirichlet_dofs`
   (int64 indices into the `2n` displacement dofs). `M⁻¹ C u_FE` reproduces the §1 nodal
   stresses (checked at assembly, relative tolerance 1e-8).
+* `results/{run}/models/fe_stress_seed{seed}/`: fine-tuned from `models/seed{seed}`
+  (best val checkpoint) unless `fe_stress.init_from_member` is false; its
+  `train_summary.json` adds `initialised_from` and `tf32_matmul`.
 * `results/{run}/predictions_fe_stress/seed{seed}/{split}/{sample_id}.h5`: §5 layout;
   displacement = network output with Dirichlet dofs set to zero, all stresses derived
   from it by `elasticity_abupt.fe_layer`. Aggregated like §7 into
