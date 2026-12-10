@@ -176,6 +176,36 @@ def plot_score_comparison(
         return save_figure(fig, stem)
 
 
+def plot_energy_check(
+    estimator: Mapping[str, ScatterGroup], ceiling: ScatterPanel, stem: Path
+) -> list[Path]:
+    """Left: AMG energy estimate vs exact energy error (y = x dashed); right: exact
+    energy error vs the von Mises error (``ceiling``, the best any energy indicator can do).
+    """
+    with plt.rc_context(RC_PARAMS):
+        fig, (ax0, ax1) = plt.subplots(1, 2, figsize=(7.0, 3.0), layout="constrained")
+        _draw_scatter_panel(ax0, ScatterPanel("", dict(estimator), float("nan"), float("nan")))
+        lo = min(min(g.uncertainty.min(), g.error.min()) for g in estimator.values())
+        hi = max(max(g.uncertainty.max(), g.error.max()) for g in estimator.values())
+        ax0.plot([lo, hi], [lo, hi], ls="--", lw=0.8, color="0.4", label="y = x", zorder=2)
+        ax0.set_xscale("log")
+        ax0.set_yscale("log")
+        for axis in (ax0.xaxis, ax0.yaxis):
+            axis.set_minor_formatter(NullFormatter())
+        ax0.set_xlabel("AMG estimate sqrt(rᵀBr / fᵀBf)")
+        ax0.set_ylabel("exact ||u_h - û||_K / ||u_h||_K")
+        ax0.set_title("Energy-norm estimator vs exact", fontsize=8)
+        ax0.legend(loc="lower right", fontsize="small")
+        _draw_scatter_panel(ax1, ceiling)
+        ax1.set_xlabel("exact relative energy-norm error")
+        ax1.set_ylabel("Relative L2 error of von Mises")
+        all_err = np.concatenate([g.error for g in ceiling.groups.values()])
+        if _use_log(all_err):
+            ax1.set_yscale("log")
+            ax1.yaxis.set_minor_formatter(NullFormatter())
+        return save_figure(fig, stem)
+
+
 def _draw_scatter_panel(ax: plt.Axes, panel: ScatterPanel) -> None:
     unc = np.concatenate([g.uncertainty for g in panel.groups.values()])
     for key, group in panel.groups.items():

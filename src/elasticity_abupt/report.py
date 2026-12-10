@@ -69,7 +69,8 @@ def uncertainty_table(metrics: dict) -> list[str]:
     k = metrics["coverage_k"]
     header = [
         "Method", "Split", "n", "Spearman ρ (mean std)", "Spearman ρ (max std)",
-        "Spearman ρ (load-norm. std)", "Spearman ρ (physics residual)",
+        "Spearman ρ (load-norm. std)", "Spearman ρ (residual ℓ2)",
+        "Spearman ρ (residual energy, AMG)",
         *(f"coverage ±{fmt(k)}σ {name}" for name in COVERAGE_FIELDS.values()),
     ]  # fmt: skip
     rows = []
@@ -89,6 +90,7 @@ def uncertainty_table(metrics: dict) -> list[str]:
                     fmt(s["spearman"]["max_std_von_mises"], ".2f"),
                     fmt(s["spearman"]["rel_mean_std_von_mises"], ".2f"),
                     fmt(s["spearman"].get("physics_residual"), ".2f"),
+                    fmt(s["spearman"].get("energy_residual_amg"), ".2f"),
                     *coverage,
                 ]
             )
@@ -99,7 +101,7 @@ def auroc_table(metrics: dict) -> list[str]:
     """Per method: AUROC of each uncertainty score for ID-vs-OOD separation."""
     header = [
         "Method", "AUROC (mean std)", "AUROC (max std)", "AUROC (load-norm. std)",
-        "AUROC (physics residual)",
+        "AUROC (residual ℓ2)", "AUROC (residual energy, AMG)",
     ]  # fmt: skip
     rows = [
         [
@@ -108,10 +110,42 @@ def auroc_table(metrics: dict) -> list[str]:
             fmt(metrics["results"][m]["auroc_id_vs_ood"]["max_std_von_mises"], ".2f"),
             fmt(metrics["results"][m]["auroc_id_vs_ood"]["rel_mean_std_von_mises"], ".2f"),
             fmt(metrics["results"][m]["auroc_id_vs_ood"].get("physics_residual"), ".2f"),
+            fmt(metrics["results"][m]["auroc_id_vs_ood"].get("energy_residual_amg"), ".2f"),
         ]
         for m in metrics["methods"]
     ]
     return _table(header, rows)
+
+
+def energy_table(metrics: dict) -> list[str]:
+    """Per method and split: AMG effectivity, the exact energy error as a (labelled)
+    reference predictor, and timings. Empty if the run has no energy-norm data."""
+    header = [
+        "Method", "Split", "effectivity AMG / exact, median [min, max]",
+        "Spearman ρ (exact energy err., reference)", "median time AMG [s]",
+        "median time LU [s]",
+    ]  # fmt: skip
+    rows = []
+    for method in metrics["methods"]:
+        res = metrics["results"][method]
+        for split in ("id", "ood"):
+            s = res["splits"][split]
+            diag = s.get("diagnostics", {})
+            if "energy_effectivity" not in diag:
+                continue
+            eff = diag["energy_effectivity"]
+            rows.append(
+                [
+                    method_label(method),
+                    SPLIT_LABELS[split],
+                    f"{fmt(eff['median'], '.2f')} [{fmt(eff['min'], '.2f')}, "
+                    f"{fmt(eff['max'], '.2f')}]",
+                    fmt(s["spearman"].get("energy_error_exact"), ".2f"),
+                    fmt(diag["time_amg_s"]["median"], ".3f"),
+                    fmt(diag["time_lu_s"]["median"], ".3f"),
+                ]
+            )
+    return _table(header, rows) if rows else []
 
 
 def render_results_table(metrics: dict) -> str:
@@ -137,6 +171,15 @@ def render_results_table(metrics: dict) -> str:
         "",
         *auroc_table(metrics),
     ]
+    energy = energy_table(metrics)
+    if energy:
+        lines += [
+            "",
+            "**Energy-norm check** (AMG estimate vs exact energy-norm error; the exact error "
+            "uses the FE solution and is the ceiling of any energy-norm indicator)",
+            "",
+            *energy,
+        ]
     return "\n".join(lines) + "\n"
 
 

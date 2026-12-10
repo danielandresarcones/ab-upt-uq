@@ -14,7 +14,7 @@ KEY_FIGURES = [
     "key_uncertainty_vs_error",
     "key_uncertainty_vs_error_normalised",
     "examples_id_ood",
-] + (["residual_vs_std"] if RESIDUAL else [])
+] + (["residual_vs_std", "energy_norm_check"] if RESIDUAL else [])
 PROMOTED_FIGURES = KEY_FIGURES + [f"examples_id_ood_{m}" for m in EVAL_METHODS[1:]]
 # Promoted (git-tracked) results always come from the full run, never from smoke.
 PROMOTE_FROM = "results/full"
@@ -65,20 +65,23 @@ rule aggregate_transolver_ensemble:
 
 
 rule physics_residual:
-    """||K u_hat - f|| / ||f|| of every method's mean displacement (label-free score)."""
+    """ℓ2 and energy-norm residuals of every method's mean displacement (label-free)."""
     input:
         methods=expand(f"{RESULTS}/methods/{{method}}/done.txt", method=EVAL_METHODS),
         systems=SYSTEM_FILES,  # data.smk: every sample's assembled K, f
+        raw=RAW_FILES,  # node coordinates for the AMG near-null space
     output:
         expand(f"{RESULTS}/residual/{{method}}.csv", method=EVAL_METHODS),
     params:
         methods=" ".join(EVAL_METHODS),
         splits=" ".join(EVAL_SPLITS),
+        cycles=EVAL.get("amg_cycles", 1),
     log:
         f"{RESULTS}/logs/physics_residual.log",
     shell:
         "python -m elasticity_abupt.system residual --data-dir {DATA} --results-dir {RESULTS}"
-        " --methods {params.methods} --splits {params.splits} > {log} 2>&1"
+        " --methods {params.methods} --splits {params.splits}"
+        " --amg-cycles {params.cycles} > {log} 2>&1"
 
 
 rule evaluate:

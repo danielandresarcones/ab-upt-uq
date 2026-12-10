@@ -39,7 +39,7 @@ import csv
 import json
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -65,11 +65,25 @@ UNCERTAINTY_SCORES: tuple[str, ...] = (
 )
 #: Label-free physics residual ||K u_hat - f|| / ||f|| (optional, Phase 3b).
 RESIDUAL_SCORE = "physics_residual"
+#: Label-free AMG estimate of the relative energy-norm error (dual norm of the residual).
+ENERGY_SCORE = "energy_residual_amg"
+#: Exact relative energy-norm error w.r.t. the FE solution: a *reference* that uses the FE
+#: solution (not label-free), i.e. the ceiling of any energy-norm indicator.
+ENERGY_REFERENCE = "energy_error_exact"
+#: Residual-CSV column -> per-sample score name.
+RESIDUAL_SCORE_COLUMNS: dict[str, str] = {
+    "residual": RESIDUAL_SCORE,
+    "residual_energy_amg": ENERGY_SCORE,
+    "energy_error_exact": ENERGY_REFERENCE,
+}
+#: Residual-CSV columns kept as per-sample diagnostics (not scores).
+RESIDUAL_DIAGNOSTIC_COLUMNS: tuple[str, ...] = ("time_amg_s", "time_lu_s")
 #: Panels of the residual-vs-std figure: (score, title, x-axis label).
 RESIDUAL_FIGURE_PANELS: tuple[tuple[str, str, str], ...] = (
     ("mean_std_von_mises", "Ensemble std", "mean nodal std of von Mises"),
     ("rel_mean_std_von_mises", "Ensemble std, load-normalised", "mean std / mean predicted vM"),
-    (RESIDUAL_SCORE, "Physics residual", "||K û - f|| / ||f||"),
+    (RESIDUAL_SCORE, "Physics residual (ℓ2)", "||K û - f|| / ||f||"),
+    (ENERGY_SCORE, "Physics residual (energy, AMG)", "sqrt(rᵀBr / fᵀBf), B = AMG"),
 )
 #: Key-figure file stem and x-axis label per plotted score.
 SCORE_FIGURES: dict[str, tuple[str, str]] = {
@@ -102,6 +116,17 @@ DEFINITIONS: dict[str, str] = {
         "system (Dirichlet conditions applied) and u_hat interpolated into the P2 space "
         "with dolfinx (label-free; elasticity_abupt.system)"
     ),
+    "energy_residual_amg": (
+        "sqrt(r^T B r / f^T B f) with r = f - K u_hat and B = AMG V-cycle(s) (PETSc GAMG, "
+        "rigid-body near-null space): label-free estimate of the relative energy-norm "
+        "error ||u_h - u_hat||_K / ||u_h||_K (elasticity_abupt.dual_norm)"
+    ),
+    "energy_error_exact": (
+        "sqrt(r^T K^-1 r / f^T K^-1 f) = ||u_h - u_hat||_K / ||u_h||_K, exact relative "
+        "energy-norm error w.r.t. the FE solution (sparse LU). REFERENCE, not label-free: "
+        "the ceiling of any energy-norm error indicator"
+    ),
+    "energy_effectivity": "energy_residual_amg / energy_error_exact per sample",
     "spearman": "Spearman rho(uncertainty score, rel_l2 of volume von Mises) across samples",
     "coverage": "fraction of nodal values (all nodes, components, samples of a split) with "
     "|true - mean| <= k * std",
@@ -119,6 +144,8 @@ class SampleResult:
     qoi: dict[str, float]
     uncertainty: dict[str, float]
     coverage: dict[str, metrics.CoverageCount]
+    diagnostics: dict[str, float] = field(default_factory=dict)
+    """Per-sample quantities that are neither errors nor scores (e.g. timings)."""
 
     @property
     def error(self) -> float:
@@ -132,6 +159,7 @@ class SampleResult:
         row.update(self.qoi)
         row.update(self.uncertainty)
         row.update({f"coverage:{k}": c.fraction for k, c in self.coverage.items()})
+        row.update(self.diagnostics)
         return row
 
 
@@ -197,13 +225,28 @@ def score_names(results: Sequence[SampleResult]) -> list[str]:
 
 
 def attach_residuals(results: Sequence[SampleResult], csv_path: Path) -> None:
-    """Add the ``physics_residual`` score (:mod:`elasticity_abupt.system`) to each result."""
+    """Add the residual scores and diagnostics (:mod:`elasticity_abupt.system`) to results.
+
+    Columns of :data:`RESIDUAL_SCORE_COLUMNS` become scores, those of
+    :data:`RESIDUAL_DIAGNOSTIC_COLUMNS` diagnostics; columns absent from the CSV are
+    skipped. With both energy columns the per-sample effectivity is added as well.
+    """
     with Path(csv_path).open() as fh:
-        values = {row["sample_id"]: float(row["residual"]) for row in csv.DictReader(fh)}
+        rows = {row["sample_id"]: row for row in csv.DictReader(fh)}
     for r in results:
-        if r.sample_id not in values:
+        if r.sample_id not in rows:
             raise KeyError(f"no physics residual for {r.sample_id} in {csv_path}")
-        r.uncertainty[RESIDUAL_SCORE] = values[r.sample_id]
+        row = rows[r.sample_id]
+        for column, score in RESIDUAL_SCORE_COLUMNS.items():
+            if column in row:
+                r.uncertainty[score] = float(row[column])
+        for column in RESIDUAL_DIAGNOSTIC_COLUMNS:
+            if column in row:
+                r.diagnostics[column] = float(row[column])
+        if ENERGY_SCORE in r.uncertainty and ENERGY_REFERENCE in r.uncertainty:
+            r.diagnostics["energy_effectivity"] = (
+                r.uncertainty[ENERGY_SCORE] / r.uncertainty[ENERGY_REFERENCE]
+            )
 
 
 def _array(results: Sequence[SampleResult], getter) -> np.ndarray:
@@ -232,6 +275,10 @@ def summarize_split(results: Sequence[SampleResult]) -> dict[str, object]:
             for s in score_names(results)
         },
         "coverage": coverage,
+        "diagnostics": {
+            d: metrics.summarize(_array(results, lambda r, d=d: r.diagnostics[d]))
+            for d in sorted({k for r in results for k in r.diagnostics})
+        },
     }
 
 
@@ -350,9 +397,40 @@ def run_evaluation(cfg: EvaluationConfig) -> dict[str, object]:
         ]
         labels = [label for _, _, label in RESIDUAL_FIGURE_PANELS]
         plotting.plot_score_comparison(panels, labels, results_dir / "figures" / "residual_vs_std")
+        _energy_figure(cfg, primary, per_method[primary], out["results"][primary])
     out = to_jsonable(out)
     (results_dir / "metrics.json").write_text(json.dumps(out, indent=2) + "\n")
     return out
+
+
+def _energy_figure(
+    cfg: EvaluationConfig,
+    method: str,
+    results: tuple[list[SampleResult], list[SampleResult]],
+    summary: dict,
+) -> None:
+    """Estimator check (AMG vs exact energy error) and the ceiling panel for ``method``."""
+    groups = {
+        key: plotting.ScatterGroup(
+            label=label,
+            uncertainty=_array(res, lambda r: r.uncertainty[ENERGY_SCORE]),
+            error=_array(res, lambda r: r.uncertainty[ENERGY_REFERENCE]),
+            rho=metrics.spearman_rho(
+                _array(res, lambda r: r.uncertainty[ENERGY_SCORE]),
+                _array(res, lambda r: r.uncertainty[ENERGY_REFERENCE]),
+            ),
+        )
+        for key, label, res in (
+            ("id", f"ID ({cfg.id_split})", results[0]),
+            ("ood", "OOD", results[1]),
+        )
+    }
+    ceiling = _scatter_panel(
+        cfg, method, results, summary, ENERGY_REFERENCE, "Exact energy-norm error (reference)"
+    )
+    plotting.plot_energy_check(
+        groups, ceiling, Path(cfg.results_dir) / "figures" / "energy_norm_check"
+    )
 
 
 def _scatter_panel(

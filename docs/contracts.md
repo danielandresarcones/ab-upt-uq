@@ -137,7 +137,17 @@ stored FE solution; a round-off-level self-check).
 
 ## 9. Physics residual — `results/{run}/residual/{method}.csv`
 
-Columns `sample_id, split, residual`, with `residual = ||K û − f|| / ||f||` for the
-method's predicted mean displacement `û` (§7) mapped into `V` by the §8 operator.
-Label-free. `evaluate --residual` attaches it as the per-sample score
-`physics_residual`.
+One row per sample of the evaluated splits, for the method's predicted mean displacement
+`û` (§7) mapped into `V` by the §8 operator, with `r = f − K û`:
+
+| Column | Meaning | Label-free |
+|---|---|---|
+| `residual` | `‖r‖₂ / ‖f‖₂` | yes |
+| `residual_energy_amg` | `sqrt(rᵀBr / fᵀBf)`, `B` = `evaluation.amg_cycles` GAMG V-cycles (rigid-body near-null space; `elasticity_abupt.dual_norm`) | yes |
+| `energy_error_exact` | `sqrt(rᵀK⁻¹r / fᵀK⁻¹f) = ‖u_h − û‖_K / ‖u_h‖_K` (sparse LU) | **no** (reference) |
+| `time_amg_s`, `time_lu_s` | wall time of the AMG estimate / of the LU reference | – |
+
+`evaluate --residual` attaches the first three as per-sample scores `physics_residual`,
+`energy_residual_amg` and `energy_error_exact` (the last one only as a ceiling for
+energy-norm indicators) and the effectivity `energy_residual_amg / energy_error_exact`
+and timings as per-sample diagnostics (`metrics.json`: `splits.*.diagnostics`).
