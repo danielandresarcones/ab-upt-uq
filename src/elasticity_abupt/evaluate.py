@@ -77,7 +77,7 @@ RESIDUAL_SCORE_COLUMNS: dict[str, str] = {
     "energy_error_exact": ENERGY_REFERENCE,
 }
 #: Residual-CSV columns kept as per-sample diagnostics (not scores).
-RESIDUAL_DIAGNOSTIC_COLUMNS: tuple[str, ...] = ("time_amg_s", "time_lu_s")
+RESIDUAL_DIAGNOSTIC_COLUMNS: tuple[str, ...] = ("energy_floor_bf16", "time_amg_s", "time_lu_s")
 #: Panels of the residual-vs-std figure: (score, title, x-axis label).
 RESIDUAL_FIGURE_PANELS: tuple[tuple[str, str, str], ...] = (
     ("mean_std_von_mises", "Ensemble std", "mean nodal std of von Mises"),
@@ -127,6 +127,10 @@ DEFINITIONS: dict[str, str] = {
         "the ceiling of any energy-norm error indicator"
     ),
     "energy_effectivity": "energy_residual_amg / energy_error_exact per sample",
+    "energy_floor_bf16": (
+        "energy_error_exact of the FE solution itself after a bfloat16 round trip of its "
+        "normalised nodal values: the floor a perfect model with bf16 outputs would show"
+    ),
     "spearman": "Spearman rho(uncertainty score, rel_l2 of volume von Mises) across samples",
     "coverage": "fraction of nodal values (all nodes, components, samples of a split) with "
     "|true - mean| <= k * std",

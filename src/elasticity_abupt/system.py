@@ -198,20 +198,31 @@ def system_path(data_dir: Path, sample_id: str) -> Path:
 #: Columns of ``results/{run}/residual/{method}.csv`` (contract §9).
 RESIDUAL_COLUMNS: tuple[str, ...] = (
     "sample_id", "split", "residual", "residual_energy_amg", "energy_error_exact",
-    "time_amg_s", "time_lu_s",
+    "energy_floor_bf16", "time_amg_s", "time_lu_s",
 )  # fmt: skip
 
 
 def sample_residuals(
     data_dir: Path, sample_id: str, u_hat: np.ndarray, amg_cycles: int = 1
 ) -> dict[str, float]:
-    """ℓ2 residual and energy-norm quantities of a nodal displacement on one sample."""
-    from elasticity_abupt.dual_norm import dual_norms
+    """ℓ2 residual and energy-norm quantities of a nodal displacement on one sample.
+
+    ``energy_floor_bf16`` is the exact energy-norm error of the *FE solution* after a
+    bfloat16 round trip of its normalised values (train-split statistics): the error a
+    perfect model would show if its outputs were bf16.
+    """
+    from elasticity_abupt.dual_norm import bf16_roundtrip, dual_norms, exact_energy_error
 
     system = read_system(system_path(data_dir, sample_id))
     raw = Path(data_dir) / "raw" / family_of(sample_id) / f"{sample_id}.h5"
     with h5py.File(raw, "r") as f:
-        nodes = f["mesh/nodes"][()]
+        nodes, u_fe = f["mesh/nodes"][()], f["fields/displacement"][()]
+    stats = json.loads((Path(data_dir) / "norm_stats.json").read_text())
+    u_bf16 = bf16_roundtrip(
+        u_fe,
+        np.asarray(stats["volume_displacement_mean"]),
+        np.asarray(stats["volume_displacement_std"]),
+    )
     energy = dual_norms(
         system.K,
         system.f,
@@ -224,6 +235,7 @@ def sample_residuals(
         "residual": system.residual(u_hat),
         "residual_energy_amg": energy.estimate,
         "energy_error_exact": energy.exact,
+        "energy_floor_bf16": exact_energy_error(system.K, system.f, system.to_dofs(u_bf16)),
         "time_amg_s": energy.time_amg_s,
         "time_lu_s": energy.time_lu_s,
     }

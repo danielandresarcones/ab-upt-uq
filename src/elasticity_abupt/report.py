@@ -122,8 +122,8 @@ def energy_table(metrics: dict) -> list[str]:
     reference predictor, and timings. Empty if the run has no energy-norm data."""
     header = [
         "Method", "Split", "effectivity AMG / exact, median [min, max]",
-        "Spearman ρ (exact energy err., reference)", "median time AMG [s]",
-        "median time LU [s]",
+        "Spearman ρ (exact energy err., reference)", "median exact energy err.",
+        "median bf16 floor", "median time AMG [s]", "median time LU [s]",
     ]  # fmt: skip
     rows = []
     for method in metrics["methods"]:
@@ -141,6 +141,10 @@ def energy_table(metrics: dict) -> list[str]:
                     f"{fmt(eff['median'], '.2f')} [{fmt(eff['min'], '.2f')}, "
                     f"{fmt(eff['max'], '.2f')}]",
                     fmt(s["spearman"].get("energy_error_exact"), ".2f"),
+                    fmt(s["uncertainty"]["energy_error_exact"]["median"], ".3g"),
+                    fmt(diag["energy_floor_bf16"]["median"], ".3g")
+                    if "energy_floor_bf16" in diag
+                    else "n/a",
                     fmt(diag["time_amg_s"]["median"], ".3f"),
                     fmt(diag["time_lu_s"]["median"], ".3f"),
                 ]

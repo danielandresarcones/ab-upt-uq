@@ -135,6 +135,15 @@ class AMGDualNorm:
             obj.destroy()
 
 
+def bf16_roundtrip(u: np.ndarray, mean: np.ndarray, std: np.ndarray) -> np.ndarray:
+    """``u`` after normalising, rounding to bfloat16 and de-normalising (as a bf16 model
+    output would be): a relative quantisation of ``2^-8`` per normalised value."""
+    import torch
+
+    z = torch.as_tensor((np.asarray(u) - mean) / std, dtype=torch.float32)
+    return z.to(torch.bfloat16).to(torch.float64).numpy() * std + mean
+
+
 def exact_energy_error(K: sp.csr_matrix, f: np.ndarray, u_hat: np.ndarray) -> float:
     """``sqrt(r^T K^-1 r / f^T K^-1 f)``: relative energy-norm error w.r.t. the FE solution."""
     lu = spla.splu(K.tocsc())

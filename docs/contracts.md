@@ -145,6 +145,7 @@ One row per sample of the evaluated splits, for the method's predicted mean disp
 | `residual` | `‖r‖₂ / ‖f‖₂` | yes |
 | `residual_energy_amg` | `sqrt(rᵀBr / fᵀBf)`, `B` = `evaluation.amg_cycles` GAMG V-cycles (rigid-body near-null space; `elasticity_abupt.dual_norm`) | yes |
 | `energy_error_exact` | `sqrt(rᵀK⁻¹r / fᵀK⁻¹f) = ‖u_h − û‖_K / ‖u_h‖_K` (sparse LU) | **no** (reference) |
+| `energy_floor_bf16` | `energy_error_exact` of the FE solution after a bfloat16 round trip of its normalised values (method-independent) | **no** (diagnostic) |
 | `time_amg_s`, `time_lu_s` | wall time of the AMG estimate / of the LU reference | – |
 
 `evaluate --residual` attaches the first three as per-sample scores `physics_residual`,
