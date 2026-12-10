@@ -152,6 +152,40 @@ def energy_table(metrics: dict) -> list[str]:
     return _table(header, rows) if rows else []
 
 
+PIPELINE_LABELS = {
+    "fe_reference": "FE solve (reference)",
+    "ensemble": "Deep ensemble",
+    "gaussian_nll": "Gaussian-NLL head (baseline)",
+    "transolver_ensemble": "Transolver ensemble (baseline)",
+    "fe_stress_ensemble": "AB-UPT + FE stresses (ensemble)",
+}
+COMPONENT_LABELS = {
+    "mesh_s": "meshing",
+    "fe_solve_s": "FE assembly + solve + stress projection",
+    "operator_s": "assembly of M, C",
+    "forward_s": "network forward passes (all members)",
+    "fe_layer_s": "FE stress layer (all members)",
+}
+
+
+def benchmark_table(metrics: dict) -> list[str]:
+    """Median inference cost per sample of each pipeline and its speed-up vs FE."""
+    bench = metrics.get("benchmark")
+    if not bench:
+        return []
+    header = ["Pipeline", "median time per sample [s]", "speed-up vs FE", "components"]
+    rows = [
+        [
+            PIPELINE_LABELS.get(name, name),
+            fmt(p["median_s"], ".3g"),
+            f"{fmt(p['speedup_vs_fe'], '.3g')}x",
+            " + ".join(COMPONENT_LABELS.get(c, c) for c in p["components"]),
+        ]
+        for name, p in bench["pipelines"].items()
+    ]
+    return _table(header, rows)
+
+
 def render_results_table(metrics: dict) -> str:
     """Full markdown block: provenance line plus accuracy, uncertainty and AUROC tables."""
     seeds = ", ".join(str(s) for s in metrics["seeds"])
@@ -175,6 +209,17 @@ def render_results_table(metrics: dict) -> str:
         "",
         *auroc_table(metrics),
     ]
+    bench = benchmark_table(metrics)
+    if bench:
+        hw = metrics["benchmark"]["hardware"]
+        lines += [
+            "",
+            f"**Inference cost** (median over {metrics['benchmark']['n_samples']} samples of "
+            f"{', '.join(metrics['benchmark']['splits'])}; CPU `{hw['cpu']}` single-threaded "
+            f"for FE work, GPU `{hw['gpu']}`)",
+            "",
+            *bench,
+        ]
     energy = energy_table(metrics)
     if energy:
         lines += [

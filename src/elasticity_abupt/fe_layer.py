@@ -36,6 +36,8 @@ VM_EPS = 1e-12
 
 def csr_tensor(A: sp.csr_matrix, device: torch.device | str, dtype: torch.dtype) -> torch.Tensor:
     """scipy CSR -> torch sparse CSR tensor (int32 indices; invariants checked)."""
+    A = sp.csr_matrix(A)  # copy; canonical form = sorted indices, no duplicates
+    A.sum_duplicates()
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", message="Sparse CSR tensor support is in beta")
         return torch.sparse_csr_tensor(
@@ -59,7 +61,7 @@ def pcg(
 
     Args:
         M: Sparse SPD matrix ``(n, n)``.
-        b: Right-hand sides ``(n, k)``.
+        b: Right-hand sides ``(n, k)`` (zero columns give zero solutions).
         diag_inv: ``1 / diag(M)`` as ``(n, 1)``.
 
     Raises:
@@ -75,12 +77,14 @@ def pcg(
         if bool((torch.linalg.vector_norm(r, dim=0) <= tol * b_norm).all()):
             return x
         Mp = M @ p
-        alpha = rz / (p * Mp).sum(0)
+        pMp = (p * Mp).sum(0)
+        alpha = torch.where(pMp != 0, rz / torch.where(pMp != 0, pMp, 1.0), 0.0)
         x = x + alpha * p
         r = r - alpha * Mp
         z = diag_inv * r
         rz_new = (r * z).sum(0)
-        p = z + (rz_new / rz) * p
+        beta = torch.where(rz != 0, rz_new / torch.where(rz != 0, rz, 1.0), 0.0)
+        p = z + beta * p
         rz = rz_new
     if bool((torch.linalg.vector_norm(r, dim=0) <= tol * b_norm).all()):
         return x

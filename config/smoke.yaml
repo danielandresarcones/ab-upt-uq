@@ -43,3 +43,6 @@ gaussian_nll:
 
 ensemble:
   seeds: [0, 1]
+
+benchmark:
+  n_samples: 2

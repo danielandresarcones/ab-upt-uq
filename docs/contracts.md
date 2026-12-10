@@ -152,3 +152,21 @@ One row per sample of the evaluated splits, for the method's predicted mean disp
 `energy_residual_amg` and `energy_error_exact` (the last one only as a ceiling for
 energy-norm indicators) and the effectivity `energy_residual_amg / energy_error_exact`
 and timings as per-sample diagnostics (`metrics.json`: `splits.*.diagnostics`).
+
+## 10. FE-stress experiment
+
+* `data/{run}/stress_op/{family}/{sample_id}.h5` (rule `assemble_stress_operator`,
+  `elasticity_abupt.fe_operators`): CSR arrays `M/{data,indices,indptr}` (scalar P2 mass
+  matrix, `n x n`) and `C/...` (`3n x 2n`, form `(sigma_voigt(u), q)`, trial = displacement
+  dofs `2i+c`, test = stress dofs `3i+c`), each with attr `shape`; `dirichlet_dofs`
+  (int64 indices into the `2n` displacement dofs). `M⁻¹ C u_FE` reproduces the §1 nodal
+  stresses (checked at assembly, relative tolerance 1e-8).
+* `results/{run}/predictions_fe_stress/seed{seed}/{split}/{sample_id}.h5`: §5 layout;
+  displacement = network output with Dirichlet dofs set to zero, all stresses derived
+  from it by `elasticity_abupt.fe_layer`. Aggregated like §7 into
+  `methods/fe_stress_ensemble`.
+* Every §5 member file carries `time_forward_s` (network passes over all nodes,
+  CUDA-synchronised); FE-stress files also `time_fe_layer_s`.
+* `results/{run}/benchmark.json` (`elasticity_abupt.benchmark`): `hardware`,
+  `median_components_s`, `pipelines.{name}.{median_s, components, speedup_vs_fe}` and
+  per-sample `samples`; embedded (without `samples`) in `metrics.json` as `benchmark`.

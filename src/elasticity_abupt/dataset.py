@@ -39,6 +39,8 @@ from noether.data.pipeline.sample_processors import (
     SupernodeSamplingSampleProcessor,
 )
 
+from elasticity_abupt.uq_io import encode_sample_key
+
 GEOMETRY_ITEMS = ["geometry_position", "geometry_features"]
 
 
@@ -124,6 +126,15 @@ class ElasticityDataset(Dataset):
     def getitem_traction(self, idx: int, *, sample: dict, **_: Any) -> torch.Tensor:
         """Applied traction ``(2,)`` (global conditioning)."""
         return sample["traction"]
+
+    @with_normalizers("volume_position")
+    def getitem_query_volume_position(self, idx: int, *, sample: dict, **_: Any) -> torch.Tensor:
+        """FE-stress variant: every node as a volume query ``(N, 2)``."""
+        return sample["volume_position"]
+
+    def getitem_sample_key(self, idx: int, **_: Any) -> torch.Tensor:
+        """FE-stress variant: integer key of the sample (:func:`uq_io.encode_sample_key`)."""
+        return torch.tensor(encode_sample_key(self.sample_ids[idx]), dtype=torch.int64)
 
     def _broadcast_traction(self, idx: int, sample: dict, n_points: int) -> torch.Tensor:
         """Normalised traction repeated for ``n_points`` points ``(n, 2)``."""
@@ -225,6 +236,28 @@ class ElasticityPipeline(MultiStagePipeline):
                 item="geometry_supernode_idx", offset_key="geometry_position"
             ),
         ]
+
+
+class FEStressPipelineConfig(ElasticityPipelineConfig):
+    """Configuration of :class:`FEStressPipeline`."""
+
+    kind: str = "elasticity_abupt.dataset.FEStressPipeline"
+
+
+class FEStressPipeline(ElasticityPipeline):
+    """:class:`ElasticityPipeline` plus all-node volume queries and the sample key.
+
+    The FE stress layer needs the displacement at every node, so every node is also a
+    volume query; ``DefaultCollator`` stacks them, hence batch size 1 per forward pass
+    (gradient accumulation gives the effective batch size).
+    """
+
+    FE_ITEMS = ("query_volume_position", "sample_key")
+
+    def _collators(self) -> list[Any]:
+        collators = super()._collators()
+        default = collators[0]
+        return [DefaultCollator(items=[*default.items, *self.FE_ITEMS]), *collators[1:]]
 
 
 class TransolverPipelineConfig(PipelineConfig):

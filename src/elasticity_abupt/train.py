@@ -11,6 +11,10 @@ the anchor counts against the exported data, and hands the resolved config to No
 (Phase 3b): ``configs/noether/transolver_elasticity.yaml`` with the ``transolver`` config
 section; same data, loss, optimiser and selection; run id ``transolver_seed{seed}``.
 
+``--variant fe_stress`` trains one member of the FE-stress ensemble
+(:mod:`elasticity_abupt.fe_stress`): same experiment and model; stresses are derived
+from the predicted displacement by the FE layer; run id ``fe_stress_seed{seed}``.
+
 ``--variant nll`` trains the single-model Gaussian-NLL baseline instead
 (:mod:`elasticity_abupt.nll`): same experiment, data and model size, plus log-variance
 outputs and the beta-NLL trainer (config section ``gaussian_nll``); run id ``nll``.
@@ -39,7 +43,7 @@ from elasticity_abupt.export import GEOMETRY_FEATURE_DIM
 from elasticity_abupt.nll import add_logvar_outputs
 
 STAGE_TRAIN = "train"
-VARIANTS = ("member", "nll", "transolver")
+VARIANTS = ("member", "nll", "transolver", "fe_stress")
 NLL_RUN_ID = "nll"
 NLL_TRAINER_KEYS = (
     "beta_nll",
@@ -75,7 +79,9 @@ def run_id_for(variant: str, seed: int) -> str:
     """Noether run id (directory under ``models_dir``) of a training run."""
     if variant == "nll":
         return NLL_RUN_ID
-    return f"transolver_seed{seed}" if variant == "transolver" else f"seed{seed}"
+    if variant in ("transolver", "fe_stress"):
+        return f"{variant}_seed{seed}"
+    return f"seed{seed}"
 
 
 def apply_variant(
@@ -86,6 +92,8 @@ def apply_variant(
         raise ValueError(f"unknown variant {variant!r}; expected one of {VARIANTS}")
     if variant in ("member", "transolver"):
         return config
+    if variant == "fe_stress":
+        return fe_stress_variant(config, project)
     nll = project["gaussian_nll"]
     config = dict(config)
     config["model"] = {**config["model"], "data_specs": add_logvar_outputs(config["data_specs"])}
@@ -95,6 +103,48 @@ def apply_variant(
         **{key: nll[key] for key in NLL_TRAINER_KEYS},
     }
     config["name"] = f"abupt-elasticity-{NLL_RUN_ID}"
+    return config
+
+
+def fe_stress_variant(config: dict[str, Any], project: Mapping[str, Any]) -> dict[str, Any]:
+    """AB-UPT member whose stresses are derived from its displacement by the FE layer.
+
+    Same model, data, optimiser, loss weights and selection as a member; changes:
+    pipelines add all-node volume queries and the sample key (:class:`FEStressPipeline`),
+    the trainer is :class:`elasticity_abupt.fe_stress.FEStressTrainer` (batch size 1 per
+    forward pass with gradient accumulation), and the precision is ``fe_stress.precision``
+    (the loss differentiates the predicted displacement, so bf16 outputs are too coarse).
+    """
+    fe = project["fe_stress"]
+    config = {k: dict(v) if isinstance(v, dict) else v for k, v in config.items()}
+    data_dir = str(Path(config["datasets"]["train"]["root"]).parent)
+    kind = "elasticity_abupt.dataset.FEStressPipeline"
+    for key in ("pipeline", "eval_pipeline"):
+        config[key] = {**config[key], "kind": kind}
+    config["datasets"] = {
+        name: {**ds, "pipeline": {**ds["pipeline"], "kind": kind}}
+        for name, ds in config["datasets"].items()
+    }
+    forward = [*config["model"]["forward_properties"], "query_volume_position"]
+    config["model"]["forward_properties"] = forward
+    callbacks = [
+        {**cb, "batch_size": 1} if cb["kind"].endswith("OfflineLossCallback") else cb
+        for cb in config["trainer"]["callbacks"]
+    ]
+    precision = config["trainer"]["precision"]
+    config["trainer"] = {
+        **config["trainer"],
+        "kind": "elasticity_abupt.fe_stress.FEStressTrainer",
+        "data_dir": data_dir,
+        "stats_file": config["datasets"]["train"]["stats_file"],
+        "forward_properties": forward,
+        "target_properties": [*config["trainer"]["target_properties"], "sample_key"],
+        "max_batch_size": 1,
+        "disable_gradient_accumulation": False,
+        "precision": fe["precision"] if precision != "float32" else precision,
+        "callbacks": callbacks,
+    }
+    config["name"] = config["name"].replace("abupt-elasticity", "abupt-fe-stress")
     return config
 
 

@@ -354,6 +354,8 @@ class EvaluationConfig:
     run_name: str = ""
     residual: bool = False
     """Read ``results/{run}/residual/{method}.csv`` and add the ``physics_residual`` score."""
+    benchmark: Path | None = None
+    """``benchmark.json`` of :mod:`elasticity_abupt.benchmark`, embedded as ``benchmark``."""
 
 
 def run_evaluation(cfg: EvaluationConfig) -> dict[str, object]:
@@ -393,6 +395,9 @@ def run_evaluation(cfg: EvaluationConfig) -> dict[str, object]:
         "results": {m: summarize_method(*per_method[m]) for m in cfg.methods},
     }
     out["examples"] = make_figures(cfg, per_method, out["results"])
+    if cfg.benchmark is not None:
+        bench = json.loads(Path(cfg.benchmark).read_text())
+        out["benchmark"] = {k: v for k, v in bench.items() if k != "samples"}
     if cfg.residual:
         primary = cfg.methods[0]
         panels = [
@@ -519,6 +524,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--ood-split", default="ood")
     parser.add_argument("--run-name", default="")
     parser.add_argument("--residual", action="store_true", help="add physics_residual score")
+    parser.add_argument("--benchmark", type=Path, default=None, help="benchmark.json to embed")
     return parser.parse_args(argv)
 
 
@@ -535,6 +541,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         a.ood_split,
         a.run_name,
         a.residual,
+        a.benchmark,
     )
     run_evaluation(cfg)
     print(f"wrote {a.results_dir / 'metrics.json'}")

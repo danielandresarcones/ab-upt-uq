@@ -39,6 +39,7 @@ METHOD_LABELS: dict[str, str] = {
     "ensemble": "Deep ensemble",
     "gaussian_nll": "Gaussian-NLL head (baseline)",
     "transolver_ensemble": "Transolver ensemble (baseline)",
+    "fe_stress_ensemble": "AB-UPT + FE stresses (ensemble)",
 }
 
 RC_PARAMS: dict[str, object] = {
