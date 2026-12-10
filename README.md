@@ -181,6 +181,8 @@ Run `full`, ensemble seeds [0, 1, 2, 3, 4], ID split `test`, OOD split `ood`. No
 | Gaussian-NLL head (baseline) | OOD | 100 | 0.136 | 0.218 | 0.507 | 0.328 | 0.349 | 0.342 |
 | Transolver ensemble (baseline) | ID | 50 | 0.0693 | 0.182 | 0.12 | 0.0751 | 0.0939 | 0.0597 |
 | Transolver ensemble (baseline) | OOD | 100 | 0.0861 | 0.203 | 0.458 | 0.272 | 0.176 | 0.333 |
+| AB-UPT + FE stresses (ensemble) | ID | 50 | 0.083 | 0.0812 | 0.0899 | 0.0372 | 0.08 | 0.0384 |
+| AB-UPT + FE stresses (ensemble) | OOD | 100 | 0.0951 | 0.198 | 0.464 | 0.314 | 0.427 | 0.379 |
 
 **Uncertainty quality** (ρ against the per-sample relative L2 error of σ_vM; coverage pooled over nodes)
 
@@ -195,6 +197,9 @@ Run `full`, ensemble seeds [0, 1, 2, 3, 4], ID split `test`, OOD split `ood`. No
 | Transolver ensemble (baseline) | ID | 50 | 0.46 | 0.54 | 0.58 | 0.50 | 0.62 | 0.789 | 0.655 | 0.545 |
 | Transolver ensemble (baseline) | OOD | 100 | 0.38 | 0.22 | 0.59 | 0.19 | 0.36 | 0.790 | 0.685 | 0.202 |
 | Transolver ensemble (baseline) | ID + OOD | 150 | 0.37 | 0.28 | 0.57 | 0.27 | 0.42 | – | – | – |
+| AB-UPT + FE stresses (ensemble) | ID | 50 | 0.63 | 0.44 | 0.84 | 0.57 | 0.35 | 0.393 | 0.873 | 0.880 |
+| AB-UPT + FE stresses (ensemble) | OOD | 100 | 0.44 | 0.37 | 0.71 | 0.01 | 0.35 | 0.476 | 0.795 | 0.584 |
+| AB-UPT + FE stresses (ensemble) | ID + OOD | 150 | 0.49 | 0.52 | 0.78 | -0.09 | 0.07 | – | – | – |
 
 **ID-vs-OOD detection**
 
@@ -203,17 +208,29 @@ Run `full`, ensemble seeds [0, 1, 2, 3, 4], ID split `test`, OOD split `ood`. No
 | Deep ensemble | 0.70 | 0.79 | 0.84 | 0.41 | 0.39 |
 | Gaussian-NLL head (baseline) | 0.33 | 0.31 | 0.49 | 0.43 | 0.41 |
 | Transolver ensemble (baseline) | 0.39 | 0.35 | 0.49 | 0.42 | 0.42 |
+| AB-UPT + FE stresses (ensemble) | 0.63 | 0.73 | 0.80 | 0.35 | 0.39 |
+
+**Inference cost** (median over 20 samples of test, ood; CPU `13th Gen Intel(R) Core(TM) i7-13620H` single-threaded for FE work, GPU `NVIDIA GeForce RTX 5050 Laptop GPU`)
+
+| Pipeline | median time per sample [s] | speed-up vs FE | components |
+|---|---|---|---|
+| FE solve (reference) | 0.209 | 1x | meshing + FE assembly + solve + stress projection |
+| Deep ensemble | 0.168 | 1.24x | network forward passes (all members) |
+| Transolver ensemble (baseline) | 0.106 | 1.96x | network forward passes (all members) |
+| AB-UPT + FE stresses (ensemble) | 0.25 | 0.835x | meshing + assembly of M, C + network forward passes (all members) + FE stress layer (all members) |
 
 **Energy-norm check** (AMG estimate vs exact energy-norm error; the exact error uses the FE solution and is the ceiling of any energy-norm indicator)
 
 | Method | Split | effectivity AMG / exact, median [min, max] | Spearman ρ (exact energy err., reference) | median exact energy err. | median bf16 floor | median time AMG [s] | median time LU [s] |
 |---|---|---|---|---|---|---|---|
-| Deep ensemble | ID | 1.62 [1.46, 1.90] | 0.65 | 0.715 | 0.399 | 0.036 | 0.074 |
-| Deep ensemble | OOD | 1.58 [1.43, 1.80] | 0.07 | 0.659 | 0.373 | 0.034 | 0.067 |
-| Gaussian-NLL head (baseline) | ID | 1.61 [1.45, 1.98] | 0.54 | 2.4 | 0.399 | 0.036 | 0.073 |
-| Gaussian-NLL head (baseline) | OOD | 1.62 [1.47, 1.84] | 0.09 | 2.13 | 0.373 | 0.033 | 0.067 |
-| Transolver ensemble (baseline) | ID | 1.69 [1.56, 2.09] | 0.60 | 3.35 | 0.399 | 0.036 | 0.073 |
+| Deep ensemble | ID | 1.62 [1.46, 1.90] | 0.65 | 0.715 | 0.399 | 0.037 | 0.075 |
+| Deep ensemble | OOD | 1.58 [1.43, 1.80] | 0.07 | 0.659 | 0.373 | 0.034 | 0.068 |
+| Gaussian-NLL head (baseline) | ID | 1.61 [1.45, 1.98] | 0.54 | 2.4 | 0.399 | 0.037 | 0.074 |
+| Gaussian-NLL head (baseline) | OOD | 1.62 [1.47, 1.84] | 0.09 | 2.13 | 0.373 | 0.034 | 0.067 |
+| Transolver ensemble (baseline) | ID | 1.69 [1.56, 2.09] | 0.60 | 3.35 | 0.399 | 0.037 | 0.073 |
 | Transolver ensemble (baseline) | OOD | 1.69 [1.53, 1.92] | 0.33 | 3.13 | 0.373 | 0.033 | 0.067 |
+| AB-UPT + FE stresses (ensemble) | ID | 1.23 [1.14, 1.61] | 0.29 | 0.457 | 0.399 | 0.036 | 0.073 |
+| AB-UPT + FE stresses (ensemble) | OOD | 1.20 [1.11, 1.41] | 0.41 | 0.431 | 0.373 | 0.033 | 0.067 |
 <!-- results:end -->
 
 ![Load-normalised uncertainty vs. error](results/figures/key_uncertainty_vs_error_normalised.png)
