@@ -18,11 +18,20 @@ Two output modes:
   model's ``{field}_logvar`` outputs are turned into physical variances and combined by
   the law of total variance; contract §7 method file (mean, std) plus the aleatoric and
   anchor-resampling std components as extra datasets.
+
+With ``stress_source: fe`` (FE-stress experiment, :mod:`elasticity_abupt.fe_stress`) only
+the network's displacement is used: the Dirichlet dofs are set to zero and all stresses
+(volume and hole von Mises, hoop stress) are derived from it by the FE layer.
+
+Every file records ``time_forward_s`` (network passes, CUDA-synchronised) and, for the FE
+variant, ``time_fe_layer_s`` (operator transfer to the device + FE layer) for the
+inference-cost comparison (:mod:`elasticity_abupt.benchmark`).
 """
 
 from __future__ import annotations
 
 import math
+import time
 from pathlib import Path
 from typing import Any, Literal
 
@@ -73,6 +82,12 @@ class PredictionWriterCallbackConfig(PeriodicDataIteratorCallbackConfig):
     """Number of anchor subsets K (``method`` mode)."""
     anchor_fraction: float = Field(1.0, gt=0.0, le=1.0)
     """Anchors per pass as a fraction of the training anchor count (``method`` mode)."""
+    stress_source: Literal["head", "fe"] = "head"
+    """``head``: the network's stress outputs. ``fe``: stresses from the FE layer."""
+    data_dir: str | None = None
+    """``data/{run}`` (operators and raw files; ``stress_source: fe`` only)."""
+    stats_file: str | None = None
+    """``norm_stats.json`` (``stress_source: fe`` only)."""
 
 
 def select_anchor_indices(
@@ -142,6 +157,14 @@ class PredictionWriterCallback(PeriodicDataIteratorCallback):
         self.cfg = callback_config
         self.dataset = _unwrap(self.data_container.get_dataset(self.dataset_key))
         self._counter = 0
+        self._bank: Any = None
+        if callback_config.stress_source == "fe":
+            from elasticity_abupt.fe_stress import OperatorBank, load_normalizers
+
+            if callback_config.data_dir is None or callback_config.stats_file is None:
+                raise ValueError("stress_source 'fe' needs data_dir and stats_file")
+            self._bank = OperatorBank(callback_config.data_dir)
+            self._norms = load_normalizers(callback_config.stats_file)
 
     def process_data(
         self, batch: dict[str, torch.Tensor], *, trainer_model: torch.nn.Module
@@ -158,12 +181,19 @@ class PredictionWriterCallback(PeriodicDataIteratorCallback):
             "split": self.cfg.split_name,
         }
         if self.cfg.model_type == "transolver":
+            start = self._clock()
             preds = self._transolver_pass(batch, trainer_model)
+            attrs["time_forward_s"] = self._clock() - start
             arrays = {key: self._denorm(key, preds[key]) for key in OUTPUT_PATHS}
             write_prediction_file(Path(self.cfg.output_dir) / f"{sample_id}.h5", arrays, attrs)
         elif self.cfg.output_format == "member":
+            start = self._clock()
             preds = self._predict_pass(batch, trainer_model, generator, fraction=1.0)
-            arrays = {key: self._denorm(key, preds[key]) for key in OUTPUT_PATHS}
+            attrs["time_forward_s"] = self._clock() - start
+            if self.cfg.stress_source == "fe":
+                arrays, attrs["time_fe_layer_s"] = self._fe_arrays(sample_id, preds)
+            else:
+                arrays = {key: self._denorm(key, preds[key]) for key in OUTPUT_PATHS}
             write_prediction_file(Path(self.cfg.output_dir) / f"{sample_id}.h5", arrays, attrs)
         else:
             self._write_method_file(batch, trainer_model, generator, sample_id, attrs)
@@ -190,6 +220,27 @@ class PredictionWriterCallback(PeriodicDataIteratorCallback):
             model, base, queries, self.cfg.query_chunk_size, self.trainer.autocast_context
         )
         return {key: value[0] for key, value in preds.items()}
+
+    def _clock(self) -> float:
+        """Wall clock after synchronising the device (CUDA kernels are asynchronous)."""
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+        return time.perf_counter()
+
+    def _fe_arrays(
+        self, sample_id: str, preds: dict[str, torch.Tensor]
+    ) -> tuple[dict[str, np.ndarray], float]:
+        """Physical fields from the predicted displacement through the FE layer + time."""
+        from elasticity_abupt.fe_stress import fe_fields
+
+        self._bank.load(sample_id)  # disk read is not part of the timed inference
+        u = preds["volume_displacement"]
+        start = self._clock()
+        with torch.no_grad(), torch.autocast(device_type=u.device.type, enabled=False):
+            fields = fe_fields(u, self._bank.get(sample_id, u.device), self._norms)
+        elapsed = self._clock() - start
+        arrays = {key: value.reshape(len(value), -1).cpu().numpy() for key, value in fields.items()}
+        return arrays, elapsed
 
     def _transolver_pass(
         self, batch: dict[str, torch.Tensor], model: torch.nn.Module

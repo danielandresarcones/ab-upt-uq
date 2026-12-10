@@ -131,6 +131,13 @@ def predict_member(
     elif variant == "transolver":
         predictions_dir = Path(results_dir) / "predictions_transolver" / f"seed{seed}"
         method_options = {"model_type": "transolver"}
+    elif variant == "fe_stress":
+        predictions_dir = Path(results_dir) / "predictions_fe_stress" / f"seed{seed}"
+        method_options = {
+            "stress_source": "fe",
+            "data_dir": str(data_dir),
+            "stats_file": str(Path(data_dir) / "norm_stats.json"),
+        }
     else:
         predictions_dir = Path(results_dir) / "predictions" / f"seed{seed}"
     if predictions_dir.exists():

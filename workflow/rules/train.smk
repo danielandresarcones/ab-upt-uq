@@ -20,6 +20,7 @@ PROJECT_JSON = json.dumps(
         "training": TRAINING,
         "gaussian_nll": config["gaussian_nll"],
         "transolver": config["transolver"],
+        "fe_stress": config["fe_stress"],
     }
 )
 RAW_SAMPLES = [
@@ -180,6 +181,58 @@ rule predict_transolver:
         " --experiment {input.experiment} --data-dir {DATA}"
         " --models-dir {RESULTS}/models --results-dir {RESULTS}"
         " --seed {wildcards.seed} --splits {params.splits} --variant transolver > {log} 2>&1"
+
+
+rule train_fe_stress:
+    """AB-UPT with FE-derived stresses (FE-stress experiment): models/fe_stress_seed{seed}."""
+    input:
+        index=rules.export.output.index,
+        stats=rules.export.output.stats,
+        experiment=NOETHER_EXPERIMENT,
+        operators=STRESS_OP_FILES,
+        # fine-tuned from the plain member of the same seed (fe_stress.init_from_member)
+        member=(
+            rules.train_member.output
+            if config["fe_stress"].get("init_from_member", True)
+            else []
+        ),
+    output:
+        f"{RESULTS}/models/fe_stress_seed{{seed}}/train_summary.json",
+    params:
+        project=PROJECT_JSON,
+    threads: max(1, int(TRAINING["num_workers"]))
+    resources:
+        gpu=USES_GPU,
+    log:
+        f"{RESULTS}/logs/train_fe_stress_seed{{seed}}.log",
+    shell:
+        "python -m elasticity_abupt.train --project-json '{params.project}'"
+        " --experiment {input.experiment} --data-dir {DATA}"
+        " --models-dir {RESULTS}/models --seed {wildcards.seed} --variant fe_stress"
+        " > {log} 2>&1"
+
+
+rule predict_fe_stress:
+    """FE-stress member predictions: network displacement, FE-derived stresses (§5)."""
+    input:
+        summary=rules.train_fe_stress.output,
+        experiment=NOETHER_EXPERIMENT,
+        operators=STRESS_OP_FILES,
+    output:
+        f"{RESULTS}/predictions_fe_stress/seed{{seed}}/done.txt",
+    params:
+        project=PROJECT_JSON,
+        splits=" ".join(TRAINING["predict_splits"]),
+    threads: max(1, int(TRAINING["num_workers"]))
+    resources:
+        gpu=USES_GPU,
+    log:
+        f"{RESULTS}/logs/predict_fe_stress_seed{{seed}}.log",
+    shell:
+        "python -m elasticity_abupt.predict --project-json '{params.project}'"
+        " --experiment {input.experiment} --data-dir {DATA}"
+        " --models-dir {RESULTS}/models --results-dir {RESULTS}"
+        " --seed {wildcards.seed} --splits {params.splits} --variant fe_stress > {log} 2>&1"
 
 
 rule training_curves:

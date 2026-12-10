@@ -236,6 +236,7 @@ results/figures/*
 !results/figures/key_uncertainty_vs_error_normalised.png
 !results/figures/examples_id_ood_gaussian_nll.png
 !results/figures/examples_id_ood_transolver_ensemble.png
+!results/figures/examples_id_ood_fe_stress_ensemble.png
 !results/figures/residual_vs_std.png
 !results/figures/energy_norm_check.png
 !results/figures/examples_id_ood.png

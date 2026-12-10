@@ -311,6 +311,23 @@ results.
   the anchor count is predicted on all nodes, and predictions are identical for query
   chunk sizes 100 and 10,000 (queries attend only to anchors).
 
+## 4c. FE-derived stresses (extension)
+
+* **Operators.** Per geometry, dolfinx assembles the scalar P2 mass matrix M and the
+  matrix C of the form `(σ_voigt(u), q)` (rule `assemble_stress_operator`, contract §10);
+  `M⁻¹ C u_FE` reproduces the solver's nodal stresses. The FE solution is only the
+  training target, never an input of the layer.
+* **Layer.** `elasticity_abupt.fe_layer`: Dirichlet dofs masked to zero, `C û` as a
+  torch sparse CSR product, `M⁻¹` as a Jacobi-CG solve in a custom autograd function
+  (backward = same solve, M symmetric), then von Mises and hoop stress.
+* **Training.** A Noether `WeightedLossTrainer` subclass replaces the loss: every node is
+  an extra volume query, the FE layer turns the queried displacement into stresses, and
+  the per-field MSE on normalised values is taken on all nodes. Micro-batch 1 (node
+  counts differ); padding the queries per batch is exact under anchor attention but gave
+  no speed-up (the GPU is compute-bound in the float32 all-node pass) and ran out of
+  memory. Members are fine-tuned from the plain member of the same seed with Noether's
+  `PreviousRunInitializer`, for 60 epochs (an exception to the per-member time budget).
+
 ## 5. Risks and open points
 
 * Mesh sizes: anchor counts must stay below the smallest hole node count of the training

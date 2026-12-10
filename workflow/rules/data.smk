@@ -102,6 +102,25 @@ rule assemble_system:
         " --out {output} > {log} 2>&1"
 
 
+rule assemble_stress_operator:
+    """FE stress operators M, C and Dirichlet dofs (FE-stress experiment)."""
+    input:
+        cfg=f"{DATA}/sample_config.yaml",
+        raw=f"{DATA}/raw/{{family}}/{{sample_id}}.h5",
+        sources=[*FE_SOURCES, "src/elasticity_abupt/fe_operators.py"],
+    output:
+        f"{DATA}/stress_op/{{family}}/{{sample_id}}.h5",
+    log:
+        f"{DATA}/logs/stress_op/{{family}}/{{sample_id}}.log",
+    threads: 1
+    params:
+        index=lambda wc: int(wc.sample_id[1:]),
+    shell:
+        "{SINGLE_THREAD} python -m elasticity_abupt.fe_operators --config {input.cfg}"
+        " --family {wildcards.family} --index {params.index} --raw {input.raw}"
+        " --out {output} > {log} 2>&1"
+
+
 rule make_splits:
     input:
         f"{DATA}/split_config.yaml",
@@ -121,11 +140,15 @@ rule data_summary:
 
 
 SYSTEM_FILES = [f"{DATA}/system/{f}/{s}.h5" for f in FAMILIES for s in SAMPLE_IDS[f]]
+STRESS_OP_FILES = [
+    f"{DATA}/stress_op/{f}/{s}.h5" for f in FAMILIES for s in SAMPLE_IDS[f]
+]
 
 
 rule data_all:
     input:
         RAW_FILES,
         SYSTEM_FILES,
+        STRESS_OP_FILES,
         f"{DATA}/splits.json",
         f"{DATA}/data_summary.json",

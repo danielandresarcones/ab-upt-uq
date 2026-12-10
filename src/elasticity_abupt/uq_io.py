@@ -32,6 +32,20 @@ RAW_FIELD_PATHS: dict[str, str] = {
 }
 
 
+FAMILY_LETTERS = "ABC"
+KEY_STRIDE = 100_000
+
+
+def encode_sample_key(sample_id: str) -> int:
+    """``"B0123"`` -> ``100123``: unique integer per sample, independent of the split."""
+    return FAMILY_LETTERS.index(sample_id[0]) * KEY_STRIDE + int(sample_id[1:])
+
+
+def decode_sample_key(key: int) -> str:
+    """Inverse of :func:`encode_sample_key`."""
+    return f"{FAMILY_LETTERS[int(key) // KEY_STRIDE]}{int(key) % KEY_STRIDE:04d}"
+
+
 def family_of(sample_id: str) -> str:
     """Family prefix of a sample id ``"{family}{index:04d}"`` (e.g. ``"A0007" -> "A"``)."""
     return sample_id[:-4]
