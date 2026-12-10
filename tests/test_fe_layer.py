@@ -104,3 +104,30 @@ def test_fe_fields_of_exact_solution_match_targets(smoke_sample) -> None:
         np.testing.assert_allclose(
             pred[key].numpy(), value.numpy(), atol=1e-7 * value.abs().max().item()
         )
+
+
+def test_fe_stress_variant_fine_tunes_the_member(tmp_path: Path) -> None:
+    """Default FE-stress config: plain member of the same seed as init, own schedule."""
+    from elasticity_abupt.train import (
+        apply_variant,
+        load_project_config,
+        params_for,
+        resolve_experiment,
+    )
+
+    repo = Path(__file__).resolve().parents[1]
+    experiment = repo / "configs" / "noether" / "abupt_elasticity.yaml"
+    project = load_project_config([repo / "config" / "config.yaml"])
+    fe = project["fe_stress"]
+    params = params_for("fe_stress", project, tmp_path, tmp_path / "models", seed=3)
+    assert (params["max_epochs"], params["lr"]) == (fe["max_epochs"], fe["lr"])
+    assert params["run_id"] == "fe_stress_seed3"
+    config = apply_variant(resolve_experiment(experiment, params), "fe_stress", project)
+    (init,) = config["model"]["initializers"]
+    assert init["run_id"] == "seed3"
+    assert init["checkpoint_tag"] == project["training"]["checkpoint"]
+    assert config["trainer"]["max_epochs"] == fe["max_epochs"]
+
+    project["fe_stress"]["init_from_member"] = False
+    config = apply_variant(resolve_experiment(experiment, params), "fe_stress", project)
+    assert not config["model"].get("initializers")

@@ -111,6 +111,13 @@ transolver:
 # training.batch_size), stresses from elasticity_abupt.fe_layer (docs/contracts.md §10).
 fe_stress:
   precision: float32            # the loss differentiates u_hat: bf16 outputs too coarse
+  # Fine-tune the plain member of the same seed (best val checkpoint) with the FE-stress
+  # loss instead of training from scratch: an all-node float32 epoch costs ~40 s vs ~3 s
+  # for a plain one (RTX 5050), so 100 epochs would take ~70 min per member.
+  init_from_member: true
+  max_epochs: 15                # ~10 min per member on top of the plain member's ~5 min
+  lr: 1.0e-4                    # peak lr (training.lr / 5), same warm-up + cosine schedule
+  eval_every_n_epochs: 5
 
 # --- inference-cost comparison (elasticity_abupt.benchmark) ---------------------------
 benchmark:

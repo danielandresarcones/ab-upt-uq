@@ -20,7 +20,8 @@ Training (:class:`FEStressTrainer`, a Noether ``WeightedLossTrainer``):
   The network's own stress heads receive no loss and are ignored at inference.
 
 Operators and FE targets are read from ``data/{run}/stress_op`` and ``data/{run}/raw`` and
-cached on the CPU (float64 values, int32 indices; a few MB per sample).
+cached (float64 values, int32 indices; ~5 MB per sample) on the CPU and, after the first
+use, on the training device, so each training step does no host-to-device copies.
 """
 
 from __future__ import annotations
@@ -73,6 +74,7 @@ class OperatorBank:
     def __init__(self, data_dir: Path | str) -> None:
         self.data_dir = Path(data_dir)
         self._cache: dict[str, FESample] = {}
+        self._device_cache: dict[tuple[str, str], FESample] = {}
 
     def load(self, sample_id: str) -> FESample:
         """FE layer + targets of ``sample_id`` on the CPU (cached)."""
@@ -92,8 +94,11 @@ class OperatorBank:
         return self._cache[sample_id]
 
     def get(self, sample_id: str, device: torch.device | str) -> FESample:
-        """FE layer + targets of ``sample_id`` on ``device``."""
-        return self.load(sample_id).to(device)
+        """FE layer + targets of ``sample_id`` on ``device`` (copied once, then cached)."""
+        key = (sample_id, str(torch.device(device)))
+        if key not in self._device_cache:
+            self._device_cache[key] = self.load(sample_id).to(device)
+        return self._device_cache[key]
 
 
 @dataclass(frozen=True)

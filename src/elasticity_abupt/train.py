@@ -13,7 +13,11 @@ section; same data, loss, optimiser and selection; run id ``transolver_seed{seed
 
 ``--variant fe_stress`` trains one member of the FE-stress ensemble
 (:mod:`elasticity_abupt.fe_stress`): same experiment and model; stresses are derived
-from the predicted displacement by the FE layer; run id ``fe_stress_seed{seed}``.
+from the predicted displacement by the FE layer; run id ``fe_stress_seed{seed}``. By
+default (``fe_stress.init_from_member``) it fine-tunes the plain member of the same
+seed for ``fe_stress.max_epochs`` epochs at ``fe_stress.lr``: the all-node float32
+forward makes an epoch ~15x as expensive as a plain one, so training from scratch for
+the full schedule would exceed the per-member time budget.
 
 ``--variant nll`` trains the single-model Gaussian-NLL baseline instead
 (:mod:`elasticity_abupt.nll`): same experiment, data and model size, plus log-variance
@@ -110,6 +114,9 @@ def fe_stress_variant(config: dict[str, Any], project: Mapping[str, Any]) -> dic
     """AB-UPT member whose stresses are derived from its displacement by the FE layer.
 
     Same model, data, optimiser, loss weights and selection as a member; changes:
+    the model is initialised from the plain member of the same seed (Noether
+    ``PreviousRunInitializer``, inference checkpoint ``training.checkpoint``) unless
+    ``fe_stress.init_from_member`` is false;
     pipelines add all-node volume queries and the sample key (:class:`FEStressPipeline`),
     the trainer is :class:`elasticity_abupt.fe_stress.FEStressTrainer` (batch size 1 per
     forward pass with gradient accumulation), and the precision is ``fe_stress.precision``
@@ -144,8 +151,30 @@ def fe_stress_variant(config: dict[str, Any], project: Mapping[str, Any]) -> dic
         "precision": fe["precision"] if precision != "float32" else precision,
         "callbacks": callbacks,
     }
+    if fe.get("init_from_member", True):
+        config["model"] = {
+            **config["model"],
+            "initializers": [member_initializer(config, project["training"]["checkpoint"])],
+        }
     config["name"] = config["name"].replace("abupt-elasticity", "abupt-fe-stress")
     return config
+
+
+def member_initializer(config: Mapping[str, Any], checkpoint: str) -> dict[str, Any]:
+    """Noether ``PreviousRunInitializer`` loading the plain member of ``config["seed"]``."""
+    return {
+        "kind": "noether.core.initializers.PreviousRunInitializer",
+        "run_id": run_id_for("member", int(config["seed"])),
+        "stage_name": STAGE_TRAIN,
+        "model_name": config["model"]["name"],
+        "checkpoint_tag": checkpoint,
+    }
+
+
+def fe_stress_schedule(fe: Mapping[str, Any]) -> dict[str, Any]:
+    """``params`` overrides of the FE-stress variant (fine-tuning schedule, if set)."""
+    keys = {"max_epochs": int, "lr": float, "eval_every_n_epochs": int}
+    return {k: cast(fe[k]) for k, cast in keys.items() if fe.get(k) is not None}
 
 
 def resolve_accelerator(requested: str) -> str:
@@ -222,6 +251,8 @@ def params_for(
         return build_transolver_params(project, data_dir, models_dir, seed)
     params = build_params(project, data_dir, models_dir, seed)
     params["run_id"] = run_id_for(variant, seed)
+    if variant == "fe_stress":
+        params |= fe_stress_schedule(project["fe_stress"])
     return params
 
 
@@ -310,6 +341,7 @@ def train_member(
         "accelerator": params["accelerator"],
         "precision": params["precision"],
         "max_epochs": params["max_epochs"],
+        "initialised_from": [i["run_id"] for i in config["model"].get("initializers") or []],
         "num_train_samples": len(index["splits"]["train"]),
     }
     (run_dir / "train_summary.json").write_text(json.dumps(summary, indent=2))

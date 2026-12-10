@@ -44,5 +44,9 @@ gaussian_nll:
 ensemble:
   seeds: [0, 1]
 
+fe_stress:
+  max_epochs: 2
+  eval_every_n_epochs: 1
+
 benchmark:
   n_samples: 2

@@ -190,6 +190,12 @@ rule train_fe_stress:
         stats=rules.export.output.stats,
         experiment=NOETHER_EXPERIMENT,
         operators=STRESS_OP_FILES,
+        # fine-tuned from the plain member of the same seed (fe_stress.init_from_member)
+        member=(
+            rules.train_member.output
+            if config["fe_stress"].get("init_from_member", True)
+            else []
+        ),
     output:
         f"{RESULTS}/models/fe_stress_seed{{seed}}/train_summary.json",
     params:
