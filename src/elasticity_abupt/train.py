@@ -17,7 +17,8 @@ from the predicted displacement by the FE layer; run id ``fe_stress_seed{seed}``
 default (``fe_stress.init_from_member``) it fine-tunes the plain member of the same
 seed for ``fe_stress.max_epochs`` epochs at ``fe_stress.lr``: the all-node float32
 forward makes an epoch ~15x as expensive as a plain one, so training from scratch for
-the full schedule would exceed the per-member time budget.
+the full schedule would exceed the per-member time budget. ``fe_stress.tf32`` enables
+TF32 matmuls for this training run only (outputs stay float32; predictions are float32).
 
 ``--variant nll`` trains the single-model Gaussian-NLL baseline instead
 (:mod:`elasticity_abupt.nll`): same experiment, data and model size, plus log-variance
@@ -177,6 +178,16 @@ def fe_stress_schedule(fe: Mapping[str, Any]) -> dict[str, Any]:
     return {k: cast(fe[k]) for k, cast in keys.items() if fe.get(k) is not None}
 
 
+def set_tf32(enabled: bool) -> None:
+    """Allow TF32 tensor-core matmuls/convolutions for float32 tensors (CUDA only).
+
+    Inputs of each matmul are rounded to a 10-bit mantissa, accumulation and outputs stay
+    float32, unlike bf16 autocast, whose bf16 outputs are quantised to 2^-8.
+    """
+    torch.backends.cuda.matmul.allow_tf32 = enabled
+    torch.backends.cudnn.allow_tf32 = enabled
+
+
 def resolve_accelerator(requested: str) -> str:
     """``auto`` -> ``gpu`` if CUDA is available, else ``cpu``."""
     if requested == "auto":
@@ -331,6 +342,8 @@ def train_member(
     if (run_dir / STAGE_TRAIN).exists():  # fresh, reproducible run on re-execution
         shutil.rmtree(run_dir / STAGE_TRAIN)
     n_params = count_parameters(config["model"])
+    tf32 = variant == "fe_stress" and bool(project["fe_stress"].get("tf32", False))
+    set_tf32(tf32)
     start = time.perf_counter()
     HydraRunner().run(config)
     summary = {
@@ -341,6 +354,7 @@ def train_member(
         "accelerator": params["accelerator"],
         "precision": params["precision"],
         "max_epochs": params["max_epochs"],
+        "tf32_matmul": tf32,
         "initialised_from": [i["run_id"] for i in config["model"].get("initializers") or []],
         "num_train_samples": len(index["splits"]["train"]),
     }
