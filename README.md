@@ -78,6 +78,11 @@ Interfaces between stages (HDF5 layouts, splits, prediction files) are specified
   P2 stiffness matrix K (Dirichlet rows applied) and load vector f are stored; the
   predicted mean displacement is mapped into the FE space with dolfinx interpolation and
   scored by ‖K û − f‖ / ‖f‖. The FE solution itself gives a residual at round-off level.
+* **Energy-norm residual**: for any û in the FE space, rᵀK⁻¹r with r = f − K û is exactly
+  the squared energy-norm error w.r.t. the FE solution. We estimate it label-free as
+  rᵀBr with B = one algebraic-multigrid V-cycle (PETSc GAMG, rigid-body near-null space),
+  and compute the exact value with a sparse LU only as a reference (it uses the FE
+  solution, so it is the ceiling of any energy-norm indicator, not a deployable score).
 
 ## Pipeline
 
@@ -154,25 +159,36 @@ Run `full`, ensemble seeds [0, 1, 2, 3, 4], ID split `test`, OOD split `ood`. No
 
 **Uncertainty quality** (ρ against the per-sample relative L2 error of σ_vM; coverage pooled over nodes)
 
-| Method | Split | n | Spearman ρ (mean std) | Spearman ρ (max std) | Spearman ρ (load-norm. std) | Spearman ρ (physics residual) | coverage ±2σ u | coverage ±2σ σ_vM | coverage ±2σ σ_tt (hole) |
-|---|---|---|---|---|---|---|---|---|---|
-| Deep ensemble | ID | 50 | 0.69 | 0.63 | 0.89 | 0.59 | 0.898 | 0.895 | 0.829 |
-| Deep ensemble | OOD | 100 | 0.45 | 0.32 | 0.68 | -0.09 | 0.768 | 0.732 | 0.483 |
-| Deep ensemble | ID + OOD | 150 | 0.56 | 0.60 | 0.81 | -0.07 | – | – | – |
-| Gaussian-NLL head (baseline) | ID | 50 | 0.54 | 0.38 | 0.65 | 0.47 | 0.992 | 0.982 | 0.986 |
-| Gaussian-NLL head (baseline) | OOD | 100 | 0.13 | 0.11 | 0.37 | 0.05 | 0.991 | 0.947 | 0.763 |
-| Gaussian-NLL head (baseline) | ID + OOD | 150 | 0.06 | -0.01 | 0.39 | 0.11 | – | – | – |
-| Transolver ensemble (baseline) | ID | 50 | 0.46 | 0.53 | 0.59 | 0.49 | 0.790 | 0.655 | 0.546 |
-| Transolver ensemble (baseline) | OOD | 100 | 0.38 | 0.22 | 0.59 | 0.19 | 0.790 | 0.685 | 0.202 |
-| Transolver ensemble (baseline) | ID + OOD | 150 | 0.37 | 0.28 | 0.58 | 0.27 | – | – | – |
+| Method | Split | n | Spearman ρ (mean std) | Spearman ρ (max std) | Spearman ρ (load-norm. std) | Spearman ρ (residual ℓ2) | Spearman ρ (residual energy, AMG) | coverage ±2σ u | coverage ±2σ σ_vM | coverage ±2σ σ_tt (hole) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Deep ensemble | ID | 50 | 0.69 | 0.63 | 0.89 | 0.59 | 0.64 | 0.898 | 0.895 | 0.829 |
+| Deep ensemble | OOD | 100 | 0.45 | 0.32 | 0.68 | -0.09 | 0.01 | 0.768 | 0.732 | 0.483 |
+| Deep ensemble | ID + OOD | 150 | 0.56 | 0.60 | 0.81 | -0.07 | -0.02 | – | – | – |
+| Gaussian-NLL head (baseline) | ID | 50 | 0.54 | 0.38 | 0.65 | 0.47 | 0.54 | 0.992 | 0.982 | 0.986 |
+| Gaussian-NLL head (baseline) | OOD | 100 | 0.13 | 0.11 | 0.37 | 0.05 | 0.13 | 0.991 | 0.947 | 0.763 |
+| Gaussian-NLL head (baseline) | ID + OOD | 150 | 0.06 | -0.01 | 0.39 | 0.11 | 0.16 | – | – | – |
+| Transolver ensemble (baseline) | ID | 50 | 0.46 | 0.53 | 0.59 | 0.49 | 0.62 | 0.790 | 0.655 | 0.546 |
+| Transolver ensemble (baseline) | OOD | 100 | 0.38 | 0.22 | 0.59 | 0.19 | 0.36 | 0.790 | 0.685 | 0.202 |
+| Transolver ensemble (baseline) | ID + OOD | 150 | 0.37 | 0.28 | 0.58 | 0.27 | 0.42 | – | – | – |
 
 **ID-vs-OOD detection**
 
-| Method | AUROC (mean std) | AUROC (max std) | AUROC (load-norm. std) | AUROC (physics residual) |
-|---|---|---|---|---|
-| Deep ensemble | 0.70 | 0.79 | 0.84 | 0.41 |
-| Gaussian-NLL head (baseline) | 0.33 | 0.31 | 0.49 | 0.43 |
-| Transolver ensemble (baseline) | 0.39 | 0.35 | 0.50 | 0.42 |
+| Method | AUROC (mean std) | AUROC (max std) | AUROC (load-norm. std) | AUROC (residual ℓ2) | AUROC (residual energy, AMG) |
+|---|---|---|---|---|---|
+| Deep ensemble | 0.70 | 0.79 | 0.84 | 0.41 | 0.40 |
+| Gaussian-NLL head (baseline) | 0.33 | 0.31 | 0.49 | 0.43 | 0.41 |
+| Transolver ensemble (baseline) | 0.39 | 0.35 | 0.50 | 0.42 | 0.42 |
+
+**Energy-norm check** (AMG estimate vs exact energy-norm error; the exact error uses the FE solution and is the ceiling of any energy-norm indicator)
+
+| Method | Split | effectivity AMG / exact, median [min, max] | Spearman ρ (exact energy err., reference) | median time AMG [s] | median time LU [s] |
+|---|---|---|---|---|---|
+| Deep ensemble | ID | 1.63 [1.47, 1.91] | 0.65 | 0.038 | 0.079 |
+| Deep ensemble | OOD | 1.59 [1.44, 1.82] | 0.05 | 0.035 | 0.071 |
+| Gaussian-NLL head (baseline) | ID | 1.62 [1.46, 1.98] | 0.54 | 0.039 | 0.082 |
+| Gaussian-NLL head (baseline) | OOD | 1.62 [1.47, 1.84] | 0.08 | 0.037 | 0.074 |
+| Transolver ensemble (baseline) | ID | 1.69 [1.56, 2.09] | 0.59 | 0.040 | 0.082 |
+| Transolver ensemble (baseline) | OOD | 1.69 [1.53, 1.92] | 0.33 | 0.037 | 0.076 |
 <!-- results:end -->
 
 ![Load-normalised uncertainty vs. error](results/figures/key_uncertainty_vs_error_normalised.png)
@@ -182,7 +198,14 @@ Run `full`, ensemble seeds [0, 1, 2, 3, 4], ID split `test`, OOD split `ood`. No
 ![Ensemble std vs. physics residual as predictors of the error](results/figures/residual_vs_std.png)
 
 *Label-free error predictors for the AB-UPT ensemble: ensemble std, load-normalised
-std, and the FE residual ‖K û − f‖ / ‖f‖ of the ensemble-mean displacement.*
+std, and the FE residual of the ensemble-mean displacement in the ℓ2 and in the
+(AMG-estimated) energy norm.*
+
+![Energy-norm estimator check and ceiling](results/figures/energy_norm_check.png)
+
+*Left: AMG estimate vs exact energy-norm error (dashed: y = x). Right: the exact
+energy-norm error itself vs the von Mises error, i.e. the best any energy-norm indicator
+could do.*
 
 ### Reading the results
 
@@ -214,14 +237,19 @@ Qualitative reading of the tables and figures above; every number is in the tabl
   AB-UPT ensemble; its ID/OOD gap is small mainly because its ID error is large. Its
   ensemble spread ranks errors less well, under-covers already in distribution, and does
   not separate OOD from ID.
-* **The physics residual is not a useful error indicator here.** ‖K û − f‖ / ‖f‖ is
-  far above one for every method although the displacement errors are 15 % or less:
-  K amplifies small-scale roughness of the predicted field, so the residual measures
-  roughness rather than the smooth, geometry-driven error that dominates OOD. It ranks
-  errors moderately within the ID test set but hardly at all on OOD samples; its AUROC is
-  below 0.5 for all methods (OOD predictions are, if anything, smoother). The ensemble
-  std, in particular its load-normalised version, is the better label-free signal in this
-  setting.
+* **The physics residual is not a useful error indicator here, in either norm.**
+  ‖K û − f‖ / ‖f‖ is far above one for every method although the displacement errors are
+  15 % or less: K amplifies small-scale roughness of the predicted field. The energy norm
+  is the principled fix, and the AMG estimate reproduces the exact energy-norm error
+  closely (stable effectivity, near-perfect rank correlation) at a fraction of a solve.
+  But the exact energy-norm error *itself* does not predict the von Mises error on OOD
+  samples and does not separate OOD from ID. The reason is architectural: the surrogate
+  is trained on nodal displacement values, and von Mises comes from a separate output
+  head, not from ∇û. The energy norm measures the element-scale roughness of the
+  displacement head, which is unrelated to the error of the stress head under a geometry
+  shift. Making the residual meaningful requires stresses derived from û through the FE
+  operators (next experiment). The ensemble std, in particular its load-normalised
+  version, is the better label-free signal in this setting.
 
 ## Limitations
 
@@ -234,10 +262,9 @@ Qualitative reading of the tables and figures above; every number is in the tabl
   sweep; a tuned baseline could do better. The baseline is also a single model, so its
   accuracy is compared with a 5-model ensemble mean. The Transolver baseline is likewise
   untuned (matched parameter count, AB-UPT training settings).
-* **Residual in the algebraic ℓ2 norm.** The physics residual uses the plain
-  ‖K û − f‖ of the assembled system, which weights high-frequency error components most;
-  a dual-norm (energy) residual would estimate the error properly but needs a solve
-  with K, i.e. costs as much as the FE solution.
+* **Residual indicators need an assembled system.** Both residuals need the mesh and
+  the assembled K, f of every new geometry, i.e. most of the cost of an FE solve except
+  the solve itself.
 * **Uncertainty scores are summaries.** Per-sample scores average nodal std over the whole
   plate; the most important failures (stress concentrations at the hole) are local.
 * **Boundary conditions deviate from a single pinned support** (parabolic left-edge shear,
