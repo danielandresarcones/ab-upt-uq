@@ -14,22 +14,33 @@ Run `full`, ensemble seeds [0, 1, 2, 3, 4], ID split `test`, OOD split `ood`. No
 
 **Uncertainty quality** (ρ against the per-sample relative L2 error of σ_vM; coverage pooled over nodes)
 
-| Method | Split | n | Spearman ρ (mean std) | Spearman ρ (max std) | Spearman ρ (load-norm. std) | Spearman ρ (physics residual) | coverage ±2σ u | coverage ±2σ σ_vM | coverage ±2σ σ_tt (hole) |
-|---|---|---|---|---|---|---|---|---|---|
-| Deep ensemble | ID | 50 | 0.69 | 0.63 | 0.89 | 0.59 | 0.898 | 0.895 | 0.829 |
-| Deep ensemble | OOD | 100 | 0.45 | 0.32 | 0.68 | -0.09 | 0.768 | 0.732 | 0.483 |
-| Deep ensemble | ID + OOD | 150 | 0.56 | 0.60 | 0.81 | -0.07 | – | – | – |
-| Gaussian-NLL head (baseline) | ID | 50 | 0.54 | 0.38 | 0.65 | 0.47 | 0.992 | 0.982 | 0.986 |
-| Gaussian-NLL head (baseline) | OOD | 100 | 0.13 | 0.11 | 0.37 | 0.05 | 0.991 | 0.947 | 0.763 |
-| Gaussian-NLL head (baseline) | ID + OOD | 150 | 0.06 | -0.01 | 0.39 | 0.11 | – | – | – |
-| Transolver ensemble (baseline) | ID | 50 | 0.46 | 0.53 | 0.59 | 0.49 | 0.790 | 0.655 | 0.546 |
-| Transolver ensemble (baseline) | OOD | 100 | 0.38 | 0.22 | 0.59 | 0.19 | 0.790 | 0.685 | 0.202 |
-| Transolver ensemble (baseline) | ID + OOD | 150 | 0.37 | 0.28 | 0.58 | 0.27 | – | – | – |
+| Method | Split | n | Spearman ρ (mean std) | Spearman ρ (max std) | Spearman ρ (load-norm. std) | Spearman ρ (residual ℓ2) | Spearman ρ (residual energy, AMG) | coverage ±2σ u | coverage ±2σ σ_vM | coverage ±2σ σ_tt (hole) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Deep ensemble | ID | 50 | 0.69 | 0.63 | 0.89 | 0.59 | 0.64 | 0.898 | 0.895 | 0.829 |
+| Deep ensemble | OOD | 100 | 0.45 | 0.32 | 0.68 | -0.09 | 0.01 | 0.768 | 0.732 | 0.483 |
+| Deep ensemble | ID + OOD | 150 | 0.56 | 0.60 | 0.81 | -0.07 | -0.02 | – | – | – |
+| Gaussian-NLL head (baseline) | ID | 50 | 0.54 | 0.38 | 0.65 | 0.47 | 0.54 | 0.992 | 0.982 | 0.986 |
+| Gaussian-NLL head (baseline) | OOD | 100 | 0.13 | 0.11 | 0.37 | 0.05 | 0.13 | 0.991 | 0.947 | 0.763 |
+| Gaussian-NLL head (baseline) | ID + OOD | 150 | 0.06 | -0.01 | 0.39 | 0.11 | 0.16 | – | – | – |
+| Transolver ensemble (baseline) | ID | 50 | 0.46 | 0.53 | 0.59 | 0.49 | 0.62 | 0.790 | 0.655 | 0.546 |
+| Transolver ensemble (baseline) | OOD | 100 | 0.38 | 0.22 | 0.59 | 0.19 | 0.36 | 0.790 | 0.685 | 0.202 |
+| Transolver ensemble (baseline) | ID + OOD | 150 | 0.37 | 0.28 | 0.58 | 0.27 | 0.42 | – | – | – |
 
 **ID-vs-OOD detection**
 
-| Method | AUROC (mean std) | AUROC (max std) | AUROC (load-norm. std) | AUROC (physics residual) |
-|---|---|---|---|---|
-| Deep ensemble | 0.70 | 0.79 | 0.84 | 0.41 |
-| Gaussian-NLL head (baseline) | 0.33 | 0.31 | 0.49 | 0.43 |
-| Transolver ensemble (baseline) | 0.39 | 0.35 | 0.50 | 0.42 |
+| Method | AUROC (mean std) | AUROC (max std) | AUROC (load-norm. std) | AUROC (residual ℓ2) | AUROC (residual energy, AMG) |
+|---|---|---|---|---|---|
+| Deep ensemble | 0.70 | 0.79 | 0.84 | 0.41 | 0.40 |
+| Gaussian-NLL head (baseline) | 0.33 | 0.31 | 0.49 | 0.43 | 0.41 |
+| Transolver ensemble (baseline) | 0.39 | 0.35 | 0.50 | 0.42 | 0.42 |
+
+**Energy-norm check** (AMG estimate vs exact energy-norm error; the exact error uses the FE solution and is the ceiling of any energy-norm indicator)
+
+| Method | Split | effectivity AMG / exact, median [min, max] | Spearman ρ (exact energy err., reference) | median time AMG [s] | median time LU [s] |
+|---|---|---|---|---|---|
+| Deep ensemble | ID | 1.63 [1.47, 1.91] | 0.65 | 0.038 | 0.079 |
+| Deep ensemble | OOD | 1.59 [1.44, 1.82] | 0.05 | 0.035 | 0.071 |
+| Gaussian-NLL head (baseline) | ID | 1.62 [1.46, 1.98] | 0.54 | 0.039 | 0.082 |
+| Gaussian-NLL head (baseline) | OOD | 1.62 [1.47, 1.84] | 0.08 | 0.037 | 0.074 |
+| Transolver ensemble (baseline) | ID | 1.69 [1.56, 2.09] | 0.59 | 0.040 | 0.082 |
+| Transolver ensemble (baseline) | OOD | 1.69 [1.53, 1.92] | 0.33 | 0.037 | 0.076 |
