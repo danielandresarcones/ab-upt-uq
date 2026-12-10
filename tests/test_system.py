@@ -65,11 +65,30 @@ def test_write_read_roundtrip(sample, tmp_path) -> None:
     assert back.residual(u_fe) == system.residual(u_fe)
 
 
+def _result(sample_id: str) -> SimpleNamespace:
+    return SimpleNamespace(sample_id=sample_id, uncertainty={}, diagnostics={})
+
+
 def test_attach_residuals(tmp_path) -> None:
     csv_path = tmp_path / "res.csv"
     csv_path.write_text("sample_id,split,residual\nA0001,test,0.5\nC0002,ood,2.0\n")
-    results = [SimpleNamespace(sample_id=s, uncertainty={}) for s in ("A0001", "C0002")]
+    results = [_result(s) for s in ("A0001", "C0002")]
     attach_residuals(results, csv_path)
     assert [r.uncertainty[RESIDUAL_SCORE] for r in results] == [0.5, 2.0]
     with pytest.raises(KeyError):
-        attach_residuals([SimpleNamespace(sample_id="B0003", uncertainty={})], csv_path)
+        attach_residuals([_result("B0003")], csv_path)
+
+
+def test_attach_energy_columns(tmp_path) -> None:
+    csv_path = tmp_path / "res.csv"
+    csv_path.write_text(
+        "sample_id,split,residual,residual_energy_amg,energy_error_exact,time_amg_s,time_lu_s\n"
+        "A0001,test,0.5,0.3,0.2,0.01,0.02\n"
+    )
+    r = _result("A0001")
+    attach_residuals([r], csv_path)
+    assert r.uncertainty == {
+        "physics_residual": 0.5, "energy_residual_amg": 0.3, "energy_error_exact": 0.2
+    }  # fmt: skip
+    assert r.diagnostics["energy_effectivity"] == pytest.approx(1.5)
+    assert r.diagnostics["time_lu_s"] == 0.02

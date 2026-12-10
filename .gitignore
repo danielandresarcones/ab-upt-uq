@@ -237,6 +237,7 @@ results/figures/*
 !results/figures/examples_id_ood_gaussian_nll.png
 !results/figures/examples_id_ood_transolver_ensemble.png
 !results/figures/residual_vs_std.png
+!results/figures/energy_norm_check.png
 !results/figures/examples_id_ood.png
 !results/metrics.json
 !results/results_table.md

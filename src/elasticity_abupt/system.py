@@ -24,12 +24,16 @@ Residual indicator (label-free, needs no ground truth)::
 As a check of the whole chain, ``r(u_h)`` of the stored FE solution is written to the
 file (``residual_fe``, round-off level).
 
+The residual CSV also carries the energy-norm quantities of
+:mod:`elasticity_abupt.dual_norm`: the label-free AMG estimate ``residual_energy_amg`` and
+the exact reference ``energy_error_exact`` (with their timings).
+
 Command lines (Snakemake rules ``assemble_system`` and ``physics_residual``)::
 
     python -m elasticity_abupt.system assemble --config config/config.yaml \\
         --family A --index 7 --raw data/full/raw/A/A0007.h5 --out data/full/system/A/A0007.h5
     python -m elasticity_abupt.system residual --data-dir data/full \\
-        --results-dir results/full --methods ensemble ... --splits test ood
+        --results-dir results/full --methods ensemble ... --splits test ood --amg-cycles 1
 """
 
 from __future__ import annotations
@@ -191,22 +195,66 @@ def system_path(data_dir: Path, sample_id: str) -> Path:
 # --------------------------------------------------------------------------------------
 
 
+#: Columns of ``results/{run}/residual/{method}.csv`` (contract §9).
+RESIDUAL_COLUMNS: tuple[str, ...] = (
+    "sample_id", "split", "residual", "residual_energy_amg", "energy_error_exact",
+    "time_amg_s", "time_lu_s",
+)  # fmt: skip
+
+
+def sample_residuals(
+    data_dir: Path, sample_id: str, u_hat: np.ndarray, amg_cycles: int = 1
+) -> dict[str, float]:
+    """ℓ2 residual and energy-norm quantities of a nodal displacement on one sample."""
+    from elasticity_abupt.dual_norm import dual_norms
+
+    system = read_system(system_path(data_dir, sample_id))
+    raw = Path(data_dir) / "raw" / family_of(sample_id) / f"{sample_id}.h5"
+    with h5py.File(raw, "r") as f:
+        nodes = f["mesh/nodes"][()]
+    energy = dual_norms(
+        system.K,
+        system.f,
+        system.to_dofs(u_hat),
+        nodes[system.interp_node],
+        system.interp_component,
+        amg_cycles,
+    )
+    return {
+        "residual": system.residual(u_hat),
+        "residual_energy_amg": energy.estimate,
+        "energy_error_exact": energy.exact,
+        "time_amg_s": energy.time_amg_s,
+        "time_lu_s": energy.time_lu_s,
+    }
+
+
 def method_residuals(
-    data_dir: Path, results_dir: Path, method: str, split: str, sample_ids: Sequence[str]
+    data_dir: Path,
+    results_dir: Path,
+    method: str,
+    split: str,
+    sample_ids: Sequence[str],
+    amg_cycles: int = 1,
 ) -> list[dict[str, Any]]:
-    """Residual of the predicted mean displacement of ``method`` for every sample."""
+    """Residuals of the predicted mean displacement of ``method`` for every sample."""
     rows = []
     method_dir = Path(results_dir) / "methods" / method
     for sid in sample_ids:
-        system = read_system(system_path(data_dir, sid))
         with h5py.File(method_output_path(method_dir, split, sid), "r") as f:
             u_hat = f["volume/displacement/mean"][()]
-        rows.append({"sample_id": sid, "split": split, "residual": system.residual(u_hat)})
+        rows.append(
+            {"sample_id": sid, "split": split, **sample_residuals(data_dir, sid, u_hat, amg_cycles)}
+        )
     return rows
 
 
 def write_residuals(
-    data_dir: Path, results_dir: Path, methods: Sequence[str], splits: Sequence[str]
+    data_dir: Path,
+    results_dir: Path,
+    methods: Sequence[str],
+    splits: Sequence[str],
+    amg_cycles: int = 1,
 ) -> Path:
     """``results/{run}/residual/{method}.csv`` for every method; returns the directory."""
     manifest = json.loads((Path(data_dir) / "splits.json").read_text())
@@ -216,10 +264,12 @@ def write_residuals(
         rows = [
             row
             for split in splits
-            for row in method_residuals(data_dir, results_dir, method, split, manifest[split])
+            for row in method_residuals(
+                data_dir, results_dir, method, split, manifest[split], amg_cycles
+            )
         ]
         with (out_dir / f"{method}.csv").open("w", newline="") as fh:
-            writer = csv.DictWriter(fh, fieldnames=["sample_id", "split", "residual"])
+            writer = csv.DictWriter(fh, fieldnames=list(RESIDUAL_COLUMNS))
             writer.writeheader()
             writer.writerows(rows)
     return out_dir
@@ -248,7 +298,9 @@ def _assemble_cli(args: argparse.Namespace) -> None:
 
 
 def _residual_cli(args: argparse.Namespace) -> None:
-    out = write_residuals(args.data_dir, args.results_dir, args.methods, args.splits)
+    out = write_residuals(
+        args.data_dir, args.results_dir, args.methods, args.splits, args.amg_cycles
+    )
     print(f"wrote residuals to {out}")
 
 
@@ -268,6 +320,7 @@ def main(argv: list[str] | None = None) -> None:
     res.add_argument("--results-dir", type=Path, required=True)
     res.add_argument("--methods", nargs="+", required=True)
     res.add_argument("--splits", nargs="+", default=["test", "ood"])
+    res.add_argument("--amg-cycles", type=int, default=1, help="V-cycles in the AMG dual norm")
     res.set_defaults(func=_residual_cli)
     args = parser.parse_args(argv)
     args.func(args)
