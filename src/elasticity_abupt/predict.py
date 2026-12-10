@@ -48,8 +48,14 @@ def build_predict_config(
     checkpoint: str,
     query_chunk_size: int,
     method_options: Mapping[str, Any] | None = None,
+    inference_precision: str | None = None,
 ) -> dict[str, Any]:
-    """Turn a resolved training config into an inference config for ``splits``."""
+    """Turn a resolved training config into an inference config for ``splits``.
+
+    ``inference_precision`` overrides the training precision for the forward passes
+    (e.g. ``float32`` after ``bfloat16`` training: bf16 outputs are quantised to a
+    relative 2^-8, which is invisible in nodal errors but dominates derivatives).
+    """
     config = dict(train_config)
     pipeline = dict(config["eval_pipeline"])
     # inference: every node (AB-UPT: as queries; Transolver: as input points)
@@ -84,6 +90,8 @@ def build_predict_config(
     ]
     # batch size 1: meshes differ in size, and Noether checks it against the first dataset
     config["trainer"] = {**config["trainer"], "callbacks": callbacks, "effective_batch_size": 1}
+    if inference_precision is not None:
+        config["trainer"]["precision"] = inference_precision
     config.update(
         stage_name=STAGE_PREDICT,
         resume_run_id=params["run_id"],
@@ -138,6 +146,7 @@ def predict_member(
         checkpoint=str(training["checkpoint"]),
         query_chunk_size=int(training["query_chunk_size"]),
         method_options=method_options,
+        inference_precision=training.get("inference_precision"),
     )
     device = accelerator_to_device(params["accelerator"])
     InferenceRunner.main(device=device, config=ConfigSchema(**config))

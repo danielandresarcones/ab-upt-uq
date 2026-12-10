@@ -78,3 +78,14 @@ def test_amg_operator_symmetric_positive(problem) -> None:
     assert again.norm2(x) == amg.norm2(x)  # deterministic setup
     amg.destroy()
     again.destroy()
+
+
+def test_bf16_roundtrip_quantises_normalised_values() -> None:
+    from elasticity_abupt.dual_norm import bf16_roundtrip
+
+    rng = np.random.default_rng(3)
+    u = rng.normal(size=(50, 2))
+    mean, std = np.array([0.5, -0.1]), np.array([2.0, 0.3])
+    z, zq = (u - mean) / std, (bf16_roundtrip(u, mean, std) - mean) / std
+    assert np.all(np.abs(zq - z) <= 2.0**-8 * np.abs(z) + 1e-12)
+    assert np.any(zq != z)

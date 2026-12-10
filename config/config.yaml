@@ -75,6 +75,7 @@ model:
 training:
   accelerator: auto               # gpu if available, else cpu
   precision_gpu: bfloat16         # mixed precision on GPU; CPU always float32
+  inference_precision: float32    # predictions: bf16 outputs would be quantised to ~0.4 %
   max_epochs: 100
   batch_size: 4
   lr: 5.0e-4
