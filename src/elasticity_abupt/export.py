@@ -163,6 +163,17 @@ def compute_norm_stats(samples: Iterable[dict[str, np.ndarray]]) -> dict[str, li
     return stats
 
 
+def export_sample(raw_dir: Path, sample_id: str, out_dir: Path) -> dict[str, int]:
+    """Write ``{out_dir}/{sample_id}.pt`` and return its point counts (``index.json``)."""
+    sample = read_raw_sample(raw_sample_path(raw_dir, sample_id))
+    torch.save(to_tensors(sample), Path(out_dir) / f"{sample_id}.pt")
+    return {
+        "n_nodes": int(sample["volume_position"].shape[0]),
+        "n_hole": int(sample["surface_position"].shape[0]),
+        "n_boundary": int(sample["geometry_position"].shape[0]),
+    }
+
+
 def export_dataset(raw_dir: Path, splits_path: Path, out_dir: Path, stats_path: Path) -> dict:
     """Export all samples listed in ``splits.json`` and write train-only statistics.
 
@@ -172,16 +183,8 @@ def export_dataset(raw_dir: Path, splits_path: Path, out_dir: Path, stats_path: 
     raw_dir, out_dir, stats_path = Path(raw_dir), Path(out_dir), Path(stats_path)
     splits = json.loads(Path(splits_path).read_text())
     out_dir.mkdir(parents=True, exist_ok=True)
-    counts: dict[str, dict[str, int]] = {}
-    for split in SPLITS:
-        for sid in splits.get(split, []):
-            sample = read_raw_sample(raw_sample_path(raw_dir, sid))
-            torch.save(to_tensors(sample), out_dir / f"{sid}.pt")
-            counts[sid] = {
-                "n_nodes": int(sample["volume_position"].shape[0]),
-                "n_hole": int(sample["surface_position"].shape[0]),
-                "n_boundary": int(sample["geometry_position"].shape[0]),
-            }
+    ids = [sid for split in SPLITS for sid in splits.get(split, [])]
+    counts = {sid: export_sample(raw_dir, sid, out_dir) for sid in ids}
     # Stream the train split a second time instead of holding it in memory.
     train = splits.get("train", [])
     stats = compute_norm_stats(read_raw_sample(raw_sample_path(raw_dir, s)) for s in train)

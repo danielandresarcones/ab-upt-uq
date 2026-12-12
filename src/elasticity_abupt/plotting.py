@@ -23,7 +23,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.ticker import MaxNLocator, NullFormatter
+from matplotlib.ticker import MaxNLocator, NullFormatter, NullLocator
 from matplotlib.tri import Triangulation
 
 from elasticity_abupt.uq_io import GroundTruth, UQPrediction
@@ -233,6 +233,96 @@ def _draw_scatter_panel(ax: plt.Axes, panel: ScatterPanel) -> None:
         fontsize=8,
     )
     ax.legend(loc="best", frameon=True, framealpha=0.85, edgecolor="none", handletextpad=0.3)
+
+
+#: Line styles of :func:`plot_metrics_vs_k` (Okabe-Ito; a ``_dashed`` suffix = recalibrated).
+K_STYLES: dict[str, dict[str, object]] = {
+    "id": {"color": "#0072B2", "marker": "o"},
+    "ood": {"color": "#D55E00", "marker": "^"},
+    "ood_alt": {"color": "#CC79A7", "marker": "s"},
+}
+
+
+@dataclass(frozen=True)
+class KSeries:
+    """One metric against the number of fine-tuning shots, with an interval per point."""
+
+    label: str
+    shots: np.ndarray
+    values: np.ndarray
+    low: np.ndarray
+    high: np.ndarray
+    style: str = "ood"
+    """Key of :data:`K_STYLES`, optionally with the suffix ``_dashed``."""
+
+
+@dataclass(frozen=True)
+class KPanel:
+    """One panel of :func:`plot_metrics_vs_k`."""
+
+    title: str
+    y_label: str
+    series: Sequence[KSeries]
+    log_y: bool = False
+    hline: float | None = None
+    """Reference value drawn as a grey dotted line (e.g. nominal coverage, rho = 0)."""
+
+
+def plot_metrics_vs_k(panels: Sequence[KPanel], stem: Path, title: str = "") -> list[Path]:
+    """Metrics against the number of fine-tuning shots k, one panel per metric (2 columns).
+
+    The x axis is symmetric-log so that k = 0 (no fine-tuning) sits next to the
+    logarithmically spaced shots; error bars are the bootstrap intervals.
+    """
+    with plt.rc_context(RC_PARAMS):
+        ncols = 2
+        nrows = -(-len(panels) // ncols)
+        fig, axes = plt.subplots(
+            nrows, ncols, figsize=(7.0, 2.8 * nrows), squeeze=False, layout="constrained"
+        )
+        for ax, panel in zip(axes.flat, panels, strict=False):
+            _draw_k_panel(ax, panel)
+        for ax in list(axes.flat)[len(panels) :]:
+            ax.set_visible(False)
+        if title:
+            fig.suptitle(title, fontsize=9)
+        return save_figure(fig, stem)
+
+
+def _draw_k_panel(ax: plt.Axes, panel: KPanel) -> None:
+    shots = np.unique(np.concatenate([s.shots for s in panel.series]))
+    for series in panel.series:
+        base, dashed = series.style.removesuffix("_dashed"), series.style.endswith("_dashed")
+        style = K_STYLES[base]
+        yerr = np.vstack([series.values - series.low, series.high - series.values])
+        ax.errorbar(
+            series.shots,
+            series.values,
+            yerr=np.where(np.isfinite(yerr), yerr, 0.0),
+            color=style["color"],
+            marker=style["marker"],
+            markersize=4,
+            markerfacecolor="white" if dashed else style["color"],
+            linestyle="--" if dashed else "-",
+            linewidth=1.0,
+            capsize=2,
+            elinewidth=0.6,
+            label=series.label,
+        )
+    if panel.hline is not None:
+        ax.axhline(panel.hline, color="0.5", linestyle=":", linewidth=0.8, zorder=1)
+    positive = shots[shots > 0]
+    ax.set_xscale("symlog", linthresh=float(positive.min()) if positive.size else 1.0)
+    ax.set_xticks(shots)
+    ax.set_xticklabels([f"{int(k)}" for k in shots])
+    ax.xaxis.set_minor_locator(NullLocator())
+    if panel.log_y:
+        ax.set_yscale("log")
+    ax.set_xlabel("fine-tuning shots k (family-C samples)")
+    ax.set_ylabel(panel.y_label)
+    ax.set_title(panel.title, fontsize=8)
+    ax.grid(True, which="major", color="0.9", linewidth=0.5, zorder=0)
+    ax.legend(loc="best", frameon=True, framealpha=0.85, edgecolor="none", fontsize=6)
 
 
 @dataclass(frozen=True)

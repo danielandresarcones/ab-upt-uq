@@ -11,6 +11,9 @@ done, the sentinel ``{results}/predictions/seed{seed}/done.txt``.
 ``--variant transolver`` predicts with a Transolver member (all nodes as input points in
 one pass) into ``{results}/predictions_transolver/seed{seed}/`` (same §5 layout).
 
+``--variant finetune --shots k`` predicts with a member fine-tuned to the OOD family
+into ``{results}/predictions_finetune_k{k}/seed{seed}/`` (same §5 layout).
+
 ``--variant nll`` predicts with the Gaussian-NLL baseline instead and writes contract §7
 method files ``{results}/methods/gaussian_nll/{split}/{sample_id}.h5`` (K anchor-subset
 passes, see :mod:`elasticity_abupt.callbacks`) and the sentinel
@@ -33,6 +36,8 @@ from elasticity_abupt.train import (
     params_for,
     project_from_args,
     resolve_experiment,
+    run_shots,
+    with_shots,
 )
 
 NLL_METHOD = "gaussian_nll"
@@ -101,6 +106,11 @@ def build_predict_config(
     return config
 
 
+def finetune_predictions_dir(results_dir: Path, shots: int, seed: int) -> Path:
+    """Member predictions of the ensemble fine-tuned on ``shots`` C samples (§5 layout)."""
+    return Path(results_dir) / f"predictions_finetune_k{shots}" / f"seed{seed}"
+
+
 def predict_member(
     project: Mapping[str, Any],
     experiment: Path,
@@ -138,6 +148,8 @@ def predict_member(
             "data_dir": str(data_dir),
             "stats_file": str(Path(data_dir) / "norm_stats.json"),
         }
+    elif variant == "finetune":
+        predictions_dir = finetune_predictions_dir(results_dir, run_shots(project), seed)
     else:
         predictions_dir = Path(results_dir) / "predictions" / f"seed{seed}"
     if predictions_dir.exists():
@@ -180,9 +192,13 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--splits", nargs="+", default=["val", "test", "ood"])
     parser.add_argument("--variant", choices=VARIANTS, default="member")
+    parser.add_argument("--shots", type=int, default=None, help="finetune variant: shot k")
     args = parser.parse_args(argv)
+    project = project_from_args(args)
+    if args.variant == "finetune":
+        project = with_shots(project, args.shots)
     sentinel = predict_member(
-        project_from_args(args),
+        project,
         args.experiment,
         args.data_dir,
         args.models_dir,

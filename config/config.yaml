@@ -122,6 +122,26 @@ fe_stress:
   tf32: true                    # TF32 matmuls in training (~1.17x; attention kernels unaffected)
   eval_every_n_epochs: 5
 
+# --- Few-shot fine-tuning to the OOD family (elasticity_abupt.finetune) ---------------
+# How many new simulations does the A+B ensemble need on family C, and does its spread
+# shrink in step with its error? A NEW pool of family-C samples (indices pool_start ..
+# pool_start + pool_size - 1, disjoint from the OOD test set C0000-C0099, which stays the
+# test set and is never used for fine-tuning or selection) is split into n_val fine-tune
+# validation samples (model selection) and the rest as fine-tune training samples; shot k
+# uses the first k of them (nested). Every member seed{s} is fine-tuned from its plain
+# checkpoint on k C samples plus replay of the A+B training split, the C samples repeated
+# so that about c_fraction of each epoch is family C. k = 0 is the plain ensemble.
+finetune:
+  family: C
+  pool_start: 100
+  pool_size: 50
+  n_val: 10
+  shots: [5, 10, 20, 40]
+  c_fraction: 0.5               # share of family-C samples per epoch (oversampling)
+  max_epochs: 30
+  lr: 1.0e-4                    # peak lr (training.lr / 5), same warm-up + cosine schedule
+  eval_every_n_epochs: 2        # ft_val loss + best-checkpoint selection
+
 # --- inference-cost comparison (elasticity_abupt.benchmark) ---------------------------
 benchmark:
   n_samples: 10                 # first n samples of each evaluated split

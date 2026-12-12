@@ -580,6 +580,8 @@ class EvaluationConfig:
     """Split to fit the per-field std scales on (every method must have outputs there)."""
     bootstrap: BootstrapConfig | None = None
     """Bootstrap settings; ``None`` skips the confidence intervals."""
+    finetune: Path | None = None
+    """``finetune.json`` of :mod:`elasticity_abupt.finetune_eval`, embedded as ``finetune``."""
 
 
 def run_evaluation(cfg: EvaluationConfig) -> dict[str, object]:
@@ -640,6 +642,8 @@ def run_evaluation(cfg: EvaluationConfig) -> dict[str, object]:
     if cfg.benchmark is not None:
         bench = json.loads(Path(cfg.benchmark).read_text())
         out["benchmark"] = {k: v for k, v in bench.items() if k != "samples"}
+    if cfg.finetune is not None:
+        out["finetune"] = json.loads(Path(cfg.finetune).read_text())
     if cfg.residual:
         primary = cfg.methods[0]
         panels = [
@@ -775,6 +779,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--bootstrap-confidence", type=float, default=0.95)
     parser.add_argument("--bootstrap-seed", type=int, default=0)
+    parser.add_argument("--finetune", type=Path, default=None, help="finetune.json to embed")
     return parser.parse_args(argv)
 
 
@@ -796,6 +801,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         BootstrapConfig(a.bootstrap, a.bootstrap_confidence, a.bootstrap_seed)
         if a.bootstrap > 0
         else None,
+        a.finetune,
     )
     run_evaluation(cfg)
     print(f"wrote {a.results_dir / 'metrics.json'}")

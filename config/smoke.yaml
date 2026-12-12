@@ -50,3 +50,11 @@ fe_stress:
 
 benchmark:
   n_samples: 2
+
+finetune:
+  pool_start: 5               # smoke OOD set is C0000-C0004
+  pool_size: 6
+  n_val: 2
+  shots: [2, 4]
+  max_epochs: 2
+  eval_every_n_epochs: 1

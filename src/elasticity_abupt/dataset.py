@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 import torch
 from noether.core.schemas.dataset import DatasetBaseConfig, ModelDataSpecs, PipelineConfig
@@ -50,10 +50,13 @@ class ElasticityDatasetConfig(DatasetBaseConfig):
     kind: str | None = "elasticity_abupt.dataset.ElasticityDataset"
     root: str
     """Directory written by :mod:`elasticity_abupt.export` (contains ``index.json``)."""
-    split: Literal["train", "val", "test", "ood"]
-    """Split name from the split manifest (``ood`` = held-out geometry family)."""
+    split: str
+    """Split name in the index: ``train``, ``val``, ``test``, ``ood`` (held-out geometry
+    family) or, in ``index_finetune.json``, ``ft_val`` / ``ft_train_k{k}``."""
     stats_file: str
     """Path of ``norm_stats.json`` (train-split statistics)."""
+    index_file: str = "index.json"
+    """Index below ``root``; the fine-tuning runs use ``index_finetune.json`` (a superset)."""
 
 
 class ElasticityDataset(Dataset):
@@ -64,7 +67,7 @@ class ElasticityDataset(Dataset):
         self.config = dataset_config
         super().__init__(dataset_config=dataset_config)
         self.root = Path(dataset_config.root)
-        index = json.loads((self.root / "index.json").read_text())
+        index = json.loads((self.root / dataset_config.index_file).read_text())
         self.sample_ids: list[str] = list(index["splits"][dataset_config.split])
         self.counts: dict[str, dict[str, int]] = index["counts"]
 

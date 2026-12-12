@@ -20,6 +20,12 @@ forward makes an epoch ~15x as expensive as a plain one, so training from scratc
 the full schedule would exceed the per-member time budget. ``fe_stress.tf32`` enables
 TF32 matmuls for this training run only (outputs stay float32; predictions are float32).
 
+``--variant finetune --shots k`` fine-tunes the plain member of the same seed to the OOD
+family (:mod:`elasticity_abupt.finetune`): same model, loss and precision; training list
+``ft_train_k{k}`` (k family-C samples, oversampled, plus replay of the A+B training split)
+and selection on ``ft_val`` from ``index_finetune.json``; schedule from the ``finetune``
+config section; run id ``finetune_k{k}_seed{seed}``.
+
 ``--variant nll`` trains the single-model Gaussian-NLL baseline instead
 (:mod:`elasticity_abupt.nll`): same experiment, data and model size, plus log-variance
 outputs and the beta-NLL trainer (config section ``gaussian_nll``); run id ``nll``.
@@ -36,7 +42,7 @@ import argparse
 import json
 import shutil
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -44,11 +50,12 @@ import torch
 import yaml
 from omegaconf import OmegaConf
 
+from elasticity_abupt import finetune
 from elasticity_abupt.export import GEOMETRY_FEATURE_DIM
 from elasticity_abupt.nll import add_logvar_outputs
 
 STAGE_TRAIN = "train"
-VARIANTS = ("member", "nll", "transolver", "fe_stress")
+VARIANTS = ("member", "nll", "transolver", "fe_stress", "finetune")
 NLL_RUN_ID = "nll"
 NLL_TRAINER_KEYS = (
     "beta_nll",
@@ -80,10 +87,17 @@ def project_from_args(args: argparse.Namespace) -> dict[str, Any]:
     return load_project_config(args.config)
 
 
-def run_id_for(variant: str, seed: int) -> str:
-    """Noether run id (directory under ``models_dir``) of a training run."""
+def run_id_for(variant: str, seed: int, shots: int | None = None) -> str:
+    """Noether run id (directory under ``models_dir``) of a training run.
+
+    ``shots`` is required for the ``finetune`` variant (one run per shot and seed).
+    """
     if variant == "nll":
         return NLL_RUN_ID
+    if variant == "finetune":
+        if shots is None:
+            raise ValueError("the finetune variant needs the number of shots")
+        return f"finetune_k{shots}_seed{seed}"
     if variant in ("transolver", "fe_stress"):
         return f"{variant}_seed{seed}"
     return f"seed{seed}"
@@ -99,6 +113,8 @@ def apply_variant(
         return config
     if variant == "fe_stress":
         return fe_stress_variant(config, project)
+    if variant == "finetune":
+        return finetune_variant(config, project)
     nll = project["gaussian_nll"]
     config = dict(config)
     config["model"] = {**config["model"], "data_specs": add_logvar_outputs(config["data_specs"])}
@@ -161,6 +177,48 @@ def fe_stress_variant(config: dict[str, Any], project: Mapping[str, Any]) -> dic
     return config
 
 
+def with_shots(project: Mapping[str, Any], shots: int) -> dict[str, Any]:
+    """Copy of the project config with ``finetune.shots`` set to the single run's ``shots``.
+
+    The config lists every shot; one training run fine-tunes for exactly one of them.
+    """
+    return {**project, "finetune": {**project["finetune"], "shots": int(shots)}}
+
+
+def run_shots(project: Mapping[str, Any]) -> int:
+    """The single shot count of a fine-tuning run (set by :func:`with_shots`)."""
+    shots = project["finetune"]["shots"]
+    if not isinstance(shots, int):
+        raise ValueError("finetune.shots must be one integer here: use with_shots(project, k)")
+    return shots
+
+
+def finetune_variant(config: dict[str, Any], project: Mapping[str, Any]) -> dict[str, Any]:
+    """Member fine-tuned to the OOD family on ``k`` C samples plus A+B replay.
+
+    Only the data and the initial weights change (Noether ``PreviousRunInitializer``
+    loading the plain member of the same seed, checkpoint ``training.checkpoint``); model,
+    loss, loss weights, precision and callbacks are those of a member. The datasets read
+    ``index_finetune.json``: training on ``ft_train_k{k}``, the validation loss (and with it
+    the best checkpoint) on ``ft_val``, so no OOD test sample is used for selection. The
+    dataset key stays ``val``, so the checkpoint name and prediction code are unchanged.
+    The schedule (epochs, peak lr) is set in :func:`params_for`.
+    """
+    shots = run_shots(project)
+    split = {"train": finetune.train_split_name(shots), "val": finetune.VAL_SPLIT}
+    config = dict(config)
+    config["datasets"] = {
+        name: {**ds, "index_file": finetune.INDEX_NAME, "split": split.get(name, ds["split"])}
+        for name, ds in config["datasets"].items()
+    }
+    config["model"] = {
+        **config["model"],
+        "initializers": [member_initializer(config, project["training"]["checkpoint"])],
+    }
+    config["name"] = config["name"].replace("abupt-elasticity", f"abupt-finetune-k{shots}")
+    return config
+
+
 def member_initializer(config: Mapping[str, Any], checkpoint: str) -> dict[str, Any]:
     """Noether ``PreviousRunInitializer`` loading the plain member of ``config["seed"]``."""
     return {
@@ -173,7 +231,7 @@ def member_initializer(config: Mapping[str, Any], checkpoint: str) -> dict[str, 
 
 
 def fe_stress_schedule(fe: Mapping[str, Any]) -> dict[str, Any]:
-    """``params`` overrides of the FE-stress variant (fine-tuning schedule, if set)."""
+    """``params`` overrides of a fine-tuning variant (``fe_stress`` or ``finetune`` section)."""
     keys = {"max_epochs": int, "lr": float, "eval_every_n_epochs": int}
     return {k: cast(fe[k]) for k, cast in keys.items() if fe.get(k) is not None}
 
@@ -261,9 +319,10 @@ def params_for(
     if variant == "transolver":
         return build_transolver_params(project, data_dir, models_dir, seed)
     params = build_params(project, data_dir, models_dir, seed)
-    params["run_id"] = run_id_for(variant, seed)
-    if variant == "fe_stress":
-        params |= fe_stress_schedule(project["fe_stress"])
+    shots = run_shots(project) if variant == "finetune" else None
+    params["run_id"] = run_id_for(variant, seed, shots)
+    if variant in ("fe_stress", "finetune"):
+        params |= fe_stress_schedule(project[variant])
     return params
 
 
@@ -278,15 +337,17 @@ def resolve_experiment(experiment: Path, params: Mapping[str, Any]) -> dict[str,
     return {k: v for k, v in resolved.items() if k != "params" and not k.startswith("_")}
 
 
-def check_anchor_counts(index: Mapping[str, Any], params: Mapping[str, Any]) -> None:
-    """Fail early if anchors/supernodes exceed the smallest sample of the train/val splits.
+def check_anchor_counts(
+    index: Mapping[str, Any], params: Mapping[str, Any], splits: Sequence[str] = ("train", "val")
+) -> None:
+    """Fail early if anchors/supernodes exceed the smallest sample of the training splits.
 
     ``DefaultCollator`` stacks anchors and the geometry encoder reshapes supernodes per
     sample, so every training sample must provide at least that many points. The number
     of geometry points must also be reached by every sample: Noether's Triton radius
     kernel is autotuned per distinct point count, so variable counts cost ~1 s per batch.
     """
-    ids = index["splits"]["train"] + index["splits"]["val"]
+    ids = [sid for split in splits for sid in index["splits"][split]]
     counts = [index["counts"][s] for s in ids]
     smallest_boundary = min(c["n_boundary"] for c in counts)
     smallest_hole = min(c["n_hole"] for c in counts)
@@ -335,9 +396,11 @@ def train_member(
     from noether.training.runners import HydraRunner
 
     params = params_for(variant, project, data_dir, models_dir, seed)
-    index = json.loads((Path(data_dir) / "noether" / "index.json").read_text())
-    check_anchor_counts(index, params)
     config = apply_variant(resolve_experiment(experiment, params), variant, project)
+    train_ds = config["datasets"]["train"]
+    index_path = Path(train_ds["root"]) / train_ds.get("index_file", "index.json")
+    index = json.loads(index_path.read_text())
+    check_anchor_counts(index, params, [ds["split"] for ds in config["datasets"].values()])
     run_dir = Path(models_dir) / params["run_id"]
     if (run_dir / STAGE_TRAIN).exists():  # fresh, reproducible run on re-execution
         shutil.rmtree(run_dir / STAGE_TRAIN)
@@ -356,8 +419,16 @@ def train_member(
         "max_epochs": params["max_epochs"],
         "tf32_matmul": tf32,
         "initialised_from": [i["run_id"] for i in config["model"].get("initializers") or []],
-        "num_train_samples": len(index["splits"]["train"]),
+        "num_train_samples": len(index["splits"][train_ds["split"]]),
     }
+    if variant == "finetune":
+        shots = run_shots(project)
+        summary["finetune"] = {
+            "shots": shots,
+            "train_split": train_ds["split"],
+            "distinct_train_samples": len(set(index["splits"][train_ds["split"]])),
+            "lr": params["lr"],
+        }
     (run_dir / "train_summary.json").write_text(json.dumps(summary, indent=2))
     return summary
 
@@ -373,8 +444,11 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--models-dir", type=Path, required=True)
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--variant", choices=VARIANTS, default="member")
+    parser.add_argument("--shots", type=int, default=None, help="finetune variant: shot k")
     args = parser.parse_args(argv)
     project = project_from_args(args)
+    if args.variant == "finetune":
+        project = with_shots(project, args.shots)
     summary = train_member(
         project, args.experiment, args.data_dir, args.models_dir, args.seed, args.variant
     )

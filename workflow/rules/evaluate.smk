@@ -20,7 +20,9 @@ KEY_FIGURES = [
     "key_uncertainty_vs_error_normalised",
     "examples_id_ood",
 ] + (["residual_vs_std", "energy_norm_check"] if RESIDUAL else [])
-PROMOTED_FIGURES = KEY_FIGURES + [f"examples_id_ood_{m}" for m in EVAL_METHODS[1:]]
+PROMOTED_FIGURES = (
+    KEY_FIGURES + [f"examples_id_ood_{m}" for m in EVAL_METHODS[1:]] + ["finetune_vs_k"]
+)
 # Promoted (git-tracked) results always come from the full run, never from smoke.
 PROMOTE_FROM = "results/full"
 
@@ -144,6 +146,7 @@ rule evaluate:
             else []
         ),
         benchmark=f"{RESULTS}/benchmark.json",
+        finetune=f"{RESULTS}/finetune/finetune.json",  # finetune.smk
     output:
         metrics=f"{RESULTS}/metrics.json",
         figures=expand(
@@ -162,6 +165,7 @@ rule evaluate:
         " --methods {params.methods} --seeds {params.seeds}"
         " --coverage-k {EVAL[coverage_k]} --id-split {EVAL[id_split]}"
         " --ood-split {EVAL[ood_split]} --run-name {RUN} --benchmark {input.benchmark}"
+        " --finetune {input.finetune}"
         +(" --residual" if RESIDUAL else "")
         +(f" --calibration-split {CALIBRATION_SPLIT}" if CALIBRATION_SPLIT else "")
         +(
