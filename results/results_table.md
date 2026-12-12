@@ -104,3 +104,23 @@ Run `full`, ensemble seeds [0, 1, 2, 3, 4], ID split `test`, OOD split `ood`. No
 | Transolver ensemble (baseline) | OOD | 1.69 [1.53, 1.92] | 0.33 | 3.13 | 0.373 | 0.033 | 0.067 |
 | AB-UPT + FE stresses (ensemble) | ID | 1.23 [1.14, 1.60] | 0.32 | 0.456 | 0.399 | 0.036 | 0.074 |
 | AB-UPT + FE stresses (ensemble) | OOD | 1.20 [1.11, 1.40] | 0.44 | 0.437 | 0.373 | 0.034 | 0.067 |
+
+**Fine-tuning to family C** (each member fine-tuned from its A+B checkpoint on k samples of a new family-C pool plus A+B replay; selection on 10 pool samples; OOD = the untouched C test set; k = 0 is the plain ensemble; [95% bootstrap CI])
+
+| k (C samples) | OOD rel. L2 σ_vM | OOD rel. L2 σ_tt (hole) | OOD rel. err. peak abs(σ_tt) | ID rel. L2 σ_vM (forgetting) |
+|---|---|---|---|---|
+| 0 | 0.174 [0.161, 0.188] | 0.488 [0.453, 0.522] | 0.347 [0.309, 0.384] | 0.052 [0.045, 0.059] |
+| 5 | 0.143 [0.132, 0.154] | 0.366 [0.339, 0.395] | 0.296 [0.260, 0.330] | 0.061 [0.054, 0.068] |
+| 10 | 0.139 [0.128, 0.150] | 0.351 [0.323, 0.378] | 0.292 [0.258, 0.325] | 0.056 [0.049, 0.062] |
+| 20 | 0.129 [0.118, 0.140] | 0.307 [0.280, 0.333] | 0.266 [0.234, 0.296] | 0.058 [0.052, 0.065] |
+| 40 | 0.104 [0.095, 0.113] | 0.217 [0.196, 0.237] | 0.194 [0.169, 0.217] | 0.055 [0.048, 0.061] |
+
+**Fine-tuning: uncertainty** (std / abs(error) = mean nodal ensemble std over mean nodal absolute error; it falls with k if the members collapse faster than the error shrinks; ρ against each field's own relative L2 error; recalibration on the ID validation split)
+
+| k | OOD std / abs(error) σ_vM | OOD std / abs(error) σ_tt | OOD ρ σ_vM (load-norm.) | OOD ρ σ_tt (load-norm.) | OOD coverage ±2σ σ_vM raw → recal. | OOD coverage ±2σ σ_tt raw → recal. | AUROC (load-norm. std) |
+|---|---|---|---|---|---|---|---|
+| 0 | 0.583 [0.546, 0.626] | 0.421 [0.393, 0.454] | 0.70 [0.57, 0.79] | 0.79 [0.69, 0.87] | 0.736 → 0.836 | 0.493 → 0.842 | 0.84 |
+| 5 | 0.777 [0.728, 0.833] | 0.54 [0.498, 0.588] | 0.57 [0.41, 0.69] | 0.77 [0.68, 0.84] | 0.820 → 0.883 | 0.617 → 0.822 | 0.76 |
+| 10 | 0.717 [0.672, 0.769] | 0.497 [0.461, 0.536] | 0.69 [0.54, 0.79] | 0.81 [0.73, 0.86] | 0.796 → 0.872 | 0.584 → 0.812 | 0.75 |
+| 20 | 0.786 [0.741, 0.838] | 0.563 [0.523, 0.607] | 0.78 [0.68, 0.85] | 0.85 [0.79, 0.89] | 0.823 → 0.893 | 0.653 → 0.843 | 0.72 |
+| 40 | 0.875 [0.825, 0.936] | 0.67 [0.621, 0.727] | 0.82 [0.74, 0.89] | 0.82 [0.74, 0.87] | 0.850 → 0.914 | 0.741 → 0.904 | 0.69 |

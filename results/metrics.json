@@ -3389,5 +3389,3253 @@
         "speedup_vs_fe": 0.8332760117775302
       }
     }
+  },
+  "finetune": {
+    "shots": [
+      0,
+      5,
+      10,
+      20,
+      40
+    ],
+    "methods": {
+      "0": "ensemble",
+      "5": "finetune_k5",
+      "10": "finetune_k10",
+      "20": "finetune_k20",
+      "40": "finetune_k40"
+    },
+    "pool": {
+      "ft_train": 40,
+      "ft_val": 10
+    },
+    "repeats": {
+      "5": 80,
+      "10": 40,
+      "20": 20,
+      "40": 10
+    },
+    "splits": {
+      "id": "test",
+      "ood": "ood"
+    },
+    "coverage_k": 2.0,
+    "nominal_gaussian_coverage": 0.9544997361036416,
+    "definitions": {
+      "spread_to_error": "sum(std) / sum(|mean - true|) over all nodes and samples of a split (mean nodal ensemble std / mean nodal absolute error); falls with k if the members collapse faster than the error shrinks",
+      "shots": "k = number of distinct family-C pool samples used for fine-tuning (k = 0: the plain A+B ensemble)"
+    },
+    "results": {
+      "0": {
+        "splits": {
+          "id": {
+            "n_samples": 50,
+            "rel_l2": {
+              "volume/displacement": {
+                "mean": 0.02511484530099381,
+                "median": 0.019577452318003417,
+                "min": 0.006119961122669032,
+                "max": 0.10076736307699147
+              },
+              "volume/von_mises": {
+                "mean": 0.052111333482428766,
+                "median": 0.04529376399542194,
+                "min": 0.023136168600831834,
+                "max": 0.10991118411964483
+              },
+              "surface/hoop_stress": {
+                "mean": 0.06717083047198537,
+                "median": 0.04315832904467155,
+                "min": 0.013249728435927453,
+                "max": 0.3205588254323885
+              },
+              "surface/von_mises": {
+                "mean": 0.06400933538250224,
+                "median": 0.04594770487866266,
+                "min": 0.015704590952544905,
+                "max": 0.2766424248290753
+              }
+            },
+            "qoi": {
+              "max_von_mises_rel_error": {
+                "mean": 0.030025667692034425,
+                "median": 0.021827804297487718,
+                "min": 0.00016689052876182542,
+                "max": 0.15117893504737512
+              },
+              "argmax_distance": {
+                "mean": 0.04470732644245449,
+                "median": 0.003682202022010135,
+                "min": 0.0,
+                "max": 1.7175663763993005
+              },
+              "peak_hoop_rel_error": {
+                "mean": 0.025630622463323375,
+                "median": 0.02124192445408101,
+                "min": 3.8337073769689e-05,
+                "max": 0.09230186435853747
+              }
+            },
+            "uncertainty": {
+              "mean_std_von_mises": {
+                "mean": 0.05852546693565337,
+                "median": 0.05120065744442717,
+                "min": 0.02166151638544557,
+                "max": 0.12117216282294396
+              },
+              "max_std_von_mises": {
+                "mean": 0.4143418228686768,
+                "median": 0.3236230492142266,
+                "min": 0.1653010762915174,
+                "max": 1.316939559962995
+              },
+              "rel_mean_std_von_mises": {
+                "mean": 0.04121481051013328,
+                "median": 0.039529448139518586,
+                "min": 0.02202508425840899,
+                "max": 0.0760761782941157
+              },
+              "mean_std_hoop": {
+                "mean": 0.1206878257173409,
+                "median": 0.09061358706039573,
+                "min": 0.02802026867211587,
+                "max": 0.6384034197800713
+              },
+              "rel_mean_std_hoop": {
+                "mean": 0.05948119383248942,
+                "median": 0.0455907526231793,
+                "min": 0.021530277846148683,
+                "max": 0.2975402869121921
+              }
+            },
+            "spearman": {
+              "mean_std_von_mises": 0.7127490996398559,
+              "max_std_von_mises": 0.6901800720288115,
+              "rel_mean_std_von_mises": 0.897046818727491,
+              "mean_std_hoop": 0.8075390156062425,
+              "rel_mean_std_hoop": 0.8910924369747899
+            },
+            "spearman_by_error": {
+              "rel_l2_von_mises": {
+                "mean_std_von_mises": 0.7127490996398559,
+                "max_std_von_mises": 0.6901800720288115,
+                "rel_mean_std_von_mises": 0.897046818727491,
+                "mean_std_hoop": 0.8075390156062425,
+                "rel_mean_std_hoop": 0.8910924369747899
+              },
+              "rel_l2_hoop": {
+                "mean_std_von_mises": 0.6660744297719088,
+                "max_std_von_mises": 0.6277551020408163,
+                "rel_mean_std_von_mises": 0.847202881152461,
+                "mean_std_hoop": 0.7575990396158463,
+                "rel_mean_std_hoop": 0.9090516206482593
+              },
+              "peak_hoop_rel_error": {
+                "mean_std_von_mises": 0.3635534213685474,
+                "max_std_von_mises": 0.3649939975990396,
+                "rel_mean_std_von_mises": 0.3895798319327731,
+                "mean_std_hoop": 0.4366386554621849,
+                "rel_mean_std_hoop": 0.3801680672268908
+              }
+            },
+            "coverage": {
+              "volume/displacement": 0.8990690961345745,
+              "volume/von_mises": 0.8932233728090355,
+              "surface/hoop_stress": 0.8279474880080787,
+              "surface/von_mises": 0.7966422620550366
+            },
+            "coverage_calibrated": {
+              "surface/hoop_stress": 0.9763948497854077,
+              "surface/von_mises": 0.9757636960363545,
+              "volume/displacement": 0.9558576983921897,
+              "volume/von_mises": 0.9539369607280841
+            },
+            "diagnostics": {}
+          },
+          "ood": {
+            "n_samples": 100,
+            "rel_l2": {
+              "volume/displacement": {
+                "mean": 0.05673626986842153,
+                "median": 0.040668026265395646,
+                "min": 0.009812229421480812,
+                "max": 0.2946712654707358
+              },
+              "volume/von_mises": {
+                "mean": 0.17415727585193733,
+                "median": 0.16654937678189258,
+                "min": 0.06324327025108285,
+                "max": 0.31831300443288013
+              },
+              "surface/hoop_stress": {
+                "mean": 0.48795489631397937,
+                "median": 0.4770780194764528,
+                "min": 0.17260169529008285,
+                "max": 0.8383141148951384
+              },
+              "surface/von_mises": {
+                "mean": 0.4278018469490065,
+                "median": 0.444893584404273,
+                "min": 0.16007323497984907,
+                "max": 0.6347153580831596
+              }
+            },
+            "qoi": {
+              "max_von_mises_rel_error": {
+                "mean": 0.32780005139769064,
+                "median": 0.3484889135801791,
+                "min": 0.00047342437106246316,
+                "max": 0.7268038110752336
+              },
+              "argmax_distance": {
+                "mean": 0.3707141107535143,
+                "median": 0.03713023271839484,
+                "min": 0.0,
+                "max": 1.9833002506237256
+              },
+              "peak_hoop_rel_error": {
+                "mean": 0.347104928495159,
+                "median": 0.3813182944310614,
+                "min": 0.0012387391581878354,
+                "max": 0.6349085750169908
+              }
+            },
+            "uncertainty": {
+              "mean_std_von_mises": {
+                "mean": 0.07593474903449603,
+                "median": 0.07557993964884485,
+                "min": 0.027054758480965984,
+                "max": 0.1746560286726116
+              },
+              "max_std_von_mises": {
+                "mean": 0.636605270601242,
+                "median": 0.5777740878309723,
+                "min": 0.13263788647197494,
+                "max": 1.4914863061634906
+              },
+              "rel_mean_std_von_mises": {
+                "mean": 0.0619592035552911,
+                "median": 0.059956810301542776,
+                "min": 0.03354489918020594,
+                "max": 0.09275419166814984
+              },
+              "mean_std_hoop": {
+                "mean": 0.3920743361457691,
+                "median": 0.35420076823347046,
+                "min": 0.10160262199045092,
+                "max": 0.8554221940920302
+              },
+              "rel_mean_std_hoop": {
+                "mean": 0.28265062212875025,
+                "median": 0.2832868308169496,
+                "min": 0.08541003800361971,
+                "max": 0.9179916696893698
+              }
+            },
+            "spearman": {
+              "mean_std_von_mises": 0.45191719171917194,
+              "max_std_von_mises": 0.3065946594659466,
+              "rel_mean_std_von_mises": 0.6963936393639364,
+              "mean_std_hoop": 0.4494329432943294,
+              "rel_mean_std_hoop": 0.5005100510051005
+            },
+            "spearman_by_error": {
+              "rel_l2_von_mises": {
+                "mean_std_von_mises": 0.45191719171917194,
+                "max_std_von_mises": 0.3065946594659466,
+                "rel_mean_std_von_mises": 0.6963936393639364,
+                "mean_std_hoop": 0.4494329432943294,
+                "rel_mean_std_hoop": 0.5005100510051005
+              },
+              "rel_l2_hoop": {
+                "mean_std_von_mises": 0.047752775277527755,
+                "max_std_von_mises": 0.007788778877887789,
+                "rel_mean_std_von_mises": 0.2925292529252925,
+                "mean_std_hoop": 0.43516351635163514,
+                "rel_mean_std_hoop": 0.7948154815481548
+              },
+              "peak_hoop_rel_error": {
+                "mean_std_von_mises": 0.12824482448244826,
+                "max_std_von_mises": 0.0037923792379237924,
+                "rel_mean_std_von_mises": 0.3726972697269727,
+                "mean_std_hoop": 0.32453645364536454,
+                "rel_mean_std_hoop": 0.6634263426342635
+              }
+            },
+            "coverage": {
+              "volume/displacement": 0.7695984272717187,
+              "volume/von_mises": 0.7361207422611783,
+              "surface/hoop_stress": 0.49261205056640944,
+              "surface/von_mises": 0.5270070595961255
+            },
+            "coverage_calibrated": {
+              "surface/hoop_stress": 0.8423904120834017,
+              "surface/von_mises": 0.8588901658184206,
+              "volume/displacement": 0.8577168048929324,
+              "volume/von_mises": 0.836288555419949
+            },
+            "diagnostics": {}
+          }
+        },
+        "pooled": {
+          "n_samples": 150,
+          "spearman": {
+            "mean_std_von_mises": 0.5578327925685586,
+            "max_std_von_mises": 0.5844970887595005,
+            "rel_mean_std_von_mises": 0.8135739366194054,
+            "mean_std_hoop": 0.7862056091381839,
+            "rel_mean_std_hoop": 0.815383794835326
+          }
+        },
+        "auroc_id_vs_ood": {
+          "mean_std_von_mises": 0.6936,
+          "max_std_von_mises": 0.7818,
+          "rel_mean_std_von_mises": 0.8438,
+          "mean_std_hoop": 0.9426,
+          "rel_mean_std_hoop": 0.9768
+        },
+        "ci": {
+          "n_resamples": 2000,
+          "confidence": 0.95,
+          "seed": 0,
+          "splits": {
+            "id": {
+              "rel_l2": {
+                "volume/displacement": [
+                  0.02029802921695419,
+                  0.030312424872075833
+                ],
+                "volume/von_mises": [
+                  0.04546911562508932,
+                  0.05878389685684195
+                ],
+                "surface/hoop_stress": [
+                  0.0509432318677559,
+                  0.08696235237966435
+                ],
+                "surface/von_mises": [
+                  0.05016081422357716,
+                  0.08003834679886622
+                ]
+              },
+              "qoi": {
+                "max_von_mises_rel_error": [
+                  0.021751642637078267,
+                  0.03963154058958947
+                ],
+                "argmax_distance": [
+                  0.004345902042030433,
+                  0.11824932694709044
+                ],
+                "peak_hoop_rel_error": [
+                  0.019133108215884185,
+                  0.032602507504522545
+                ]
+              },
+              "spearman_by_error": {
+                "rel_l2_von_mises": {
+                  "mean_std_von_mises": [
+                    0.536004501947333,
+                    0.8254971219229998
+                  ],
+                  "max_std_von_mises": [
+                    0.510009135353946,
+                    0.8034881625762396
+                  ],
+                  "rel_mean_std_von_mises": [
+                    0.8038588857862822,
+                    0.9392148090725845
+                  ],
+                  "mean_std_hoop": [
+                    0.6702804878202218,
+                    0.8914795216517377
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.7974905534413026,
+                    0.9375038318565697
+                  ]
+                },
+                "rel_l2_hoop": {
+                  "mean_std_von_mises": [
+                    0.4795968875361941,
+                    0.8007848364246415
+                  ],
+                  "max_std_von_mises": [
+                    0.41755412227784205,
+                    0.7744934466528846
+                  ],
+                  "rel_mean_std_von_mises": [
+                    0.7448477850404027,
+                    0.8982448927029775
+                  ],
+                  "mean_std_hoop": [
+                    0.5874345415537245,
+                    0.8664980142156042
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.822016402789752,
+                    0.945961733283661
+                  ]
+                },
+                "peak_hoop_rel_error": {
+                  "mean_std_von_mises": [
+                    0.06814362834341374,
+                    0.6063067826755756
+                  ],
+                  "max_std_von_mises": [
+                    0.07275521811759374,
+                    0.5953793492957985
+                  ],
+                  "rel_mean_std_von_mises": [
+                    0.10275801759689056,
+                    0.6140712358644618
+                  ],
+                  "mean_std_hoop": [
+                    0.15330312423361583,
+                    0.6612726457449554
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.1210013920659765,
+                    0.6058290462182979
+                  ]
+                }
+              },
+              "coverage": {
+                "surface/hoop_stress": [
+                  0.7938549599603834,
+                  0.8594716021176109
+                ],
+                "surface/von_mises": [
+                  0.7620311218673121,
+                  0.8286847604699568
+                ],
+                "volume/displacement": [
+                  0.8713140957873736,
+                  0.9229549412550384
+                ],
+                "volume/von_mises": [
+                  0.8802271969687208,
+                  0.9054524169260056
+                ]
+              },
+              "coverage_calibrated": {
+                "surface/hoop_stress": [
+                  0.965971472682764,
+                  0.9850512124764149
+                ],
+                "surface/von_mises": [
+                  0.9681702732440858,
+                  0.982218517978581
+                ],
+                "volume/displacement": [
+                  0.9376484496596776,
+                  0.9700215812578437
+                ],
+                "volume/von_mises": [
+                  0.9464080837208232,
+                  0.9608204578959363
+                ]
+              }
+            },
+            "ood": {
+              "rel_l2": {
+                "volume/displacement": [
+                  0.048123400545026236,
+                  0.06711771080139954
+                ],
+                "volume/von_mises": [
+                  0.16065084006565813,
+                  0.18768487595295827
+                ],
+                "surface/hoop_stress": [
+                  0.45302962507087735,
+                  0.5224614914285322
+                ],
+                "surface/von_mises": [
+                  0.4008005231116886,
+                  0.45445131507305814
+                ]
+              },
+              "qoi": {
+                "max_von_mises_rel_error": [
+                  0.2816263570020262,
+                  0.3714758172667525
+                ],
+                "argmax_distance": [
+                  0.2620845456754375,
+                  0.4880545573310152
+                ],
+                "peak_hoop_rel_error": [
+                  0.30855899237435924,
+                  0.3844918671524029
+                ]
+              },
+              "spearman_by_error": {
+                "rel_l2_von_mises": {
+                  "mean_std_von_mises": [
+                    0.2718047121544097,
+                    0.6025889175746837
+                  ],
+                  "max_std_von_mises": [
+                    0.11549020460432484,
+                    0.4757649012783516
+                  ],
+                  "rel_mean_std_von_mises": [
+                    0.5653369632764107,
+                    0.7915296658205745
+                  ],
+                  "mean_std_hoop": [
+                    0.2611728066421523,
+                    0.6100860267982808
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.3384016341003191,
+                    0.6396371686719148
+                  ]
+                },
+                "rel_l2_hoop": {
+                  "mean_std_von_mises": [
+                    -0.14520273552728974,
+                    0.24582354727136535
+                  ],
+                  "max_std_von_mises": [
+                    -0.18921054809050503,
+                    0.2144679795033821
+                  ],
+                  "rel_mean_std_von_mises": [
+                    0.11911310038595126,
+                    0.45687003295238043
+                  ],
+                  "mean_std_hoop": [
+                    0.27048530123706777,
+                    0.5954978385092669
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.6936202922317226,
+                    0.8737870231301698
+                  ]
+                },
+                "peak_hoop_rel_error": {
+                  "mean_std_von_mises": [
+                    -0.07046222040738973,
+                    0.3241353976222063
+                  ],
+                  "max_std_von_mises": [
+                    -0.1972692805617892,
+                    0.2054657849416896
+                  ],
+                  "rel_mean_std_von_mises": [
+                    0.2103528948857644,
+                    0.5290071473369924
+                  ],
+                  "mean_std_hoop": [
+                    0.13686917372728202,
+                    0.4974340713100633
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.5406092859941423,
+                    0.7563337595336027
+                  ]
+                }
+              },
+              "coverage": {
+                "surface/hoop_stress": [
+                  0.45369129528836505,
+                  0.5322752965044071
+                ],
+                "surface/von_mises": [
+                  0.494608995334767,
+                  0.5595508898706124
+                ],
+                "volume/displacement": [
+                  0.7320758035023441,
+                  0.8008555413387489
+                ],
+                "volume/von_mises": [
+                  0.7123261093405228,
+                  0.7588465915835406
+                ]
+              },
+              "coverage_calibrated": {
+                "surface/hoop_stress": [
+                  0.8209787401394952,
+                  0.8622644519314212
+                ],
+                "surface/von_mises": [
+                  0.8387643959000806,
+                  0.8781219981540065
+                ],
+                "volume/displacement": [
+                  0.8253044193753901,
+                  0.883467839912806
+                ],
+                "volume/von_mises": [
+                  0.8162080209249637,
+                  0.855127480418388
+                ]
+              }
+            }
+          },
+          "pooled": {
+            "spearman": {
+              "mean_std_von_mises": [
+                0.43349046235508343,
+                0.6596254896211287
+              ],
+              "max_std_von_mises": [
+                0.46746016732529144,
+                0.6854972722026831
+              ],
+              "rel_mean_std_von_mises": [
+                0.740099881563767,
+                0.8672318414856589
+              ],
+              "mean_std_hoop": [
+                0.7143950956975703,
+                0.8444286417152773
+              ],
+              "rel_mean_std_hoop": [
+                0.752413810237835,
+                0.866567424641064
+              ]
+            }
+          },
+          "auroc_id_vs_ood": {
+            "mean_std_von_mises": [
+              0.600595,
+              0.7834149999999999
+            ],
+            "max_std_von_mises": [
+              0.6914,
+              0.8576199999999999
+            ],
+            "rel_mean_std_von_mises": [
+              0.7787900000000001,
+              0.9082
+            ],
+            "mean_std_hoop": [
+              0.8928,
+              0.9828049999999999
+            ],
+            "rel_mean_std_hoop": [
+              0.9428,
+              0.9992
+            ]
+          }
+        },
+        "method": "ensemble",
+        "calibration": {
+          "split": "val",
+          "scale": {
+            "volume/displacement": 1.429812972157505,
+            "volume/von_mises": 1.412388918400489,
+            "surface/hoop_stress": 2.1526513564455354,
+            "surface/von_mises": 2.396042838405418
+          }
+        },
+        "spread_to_error": {
+          "id": {
+            "volume/von_mises": {
+              "ratio": 1.1103000443730404,
+              "ci": [
+                1.045566109137116,
+                1.1861381476416253
+              ]
+            },
+            "surface/hoop_stress": {
+              "ratio": 0.8814701618351083,
+              "ci": [
+                0.7974382217684673,
+                0.9814752587502553
+              ]
+            }
+          },
+          "ood": {
+            "volume/von_mises": {
+              "ratio": 0.5834963741934642,
+              "ci": [
+                0.5464198118339099,
+                0.6259402725033554
+              ]
+            },
+            "surface/hoop_stress": {
+              "ratio": 0.42072436617661596,
+              "ci": [
+                0.39256862331246617,
+                0.4535574719222335
+              ]
+            }
+          }
+        }
+      },
+      "5": {
+        "splits": {
+          "id": {
+            "n_samples": 50,
+            "rel_l2": {
+              "volume/displacement": {
+                "mean": 0.03153207691225015,
+                "median": 0.023995154802068826,
+                "min": 0.011929533454081154,
+                "max": 0.11588682091743724
+              },
+              "volume/von_mises": {
+                "mean": 0.061009997377375995,
+                "median": 0.053699460678739076,
+                "min": 0.028473844723095235,
+                "max": 0.11426222365759568
+              },
+              "surface/hoop_stress": {
+                "mean": 0.0814995100971289,
+                "median": 0.06176194199486299,
+                "min": 0.02619926167773525,
+                "max": 0.3327576224973583
+              },
+              "surface/von_mises": {
+                "mean": 0.07965081161061695,
+                "median": 0.06390584752179182,
+                "min": 0.026547441331653474,
+                "max": 0.2955912397927648
+              }
+            },
+            "qoi": {
+              "max_von_mises_rel_error": {
+                "mean": 0.041991816264971164,
+                "median": 0.030419834873195082,
+                "min": 0.0003782564528612651,
+                "max": 0.19759509660691427
+              },
+              "argmax_distance": {
+                "mean": 0.045154401352887695,
+                "median": 0.007396256526469561,
+                "min": 0.0,
+                "max": 1.7175663763993005
+              },
+              "peak_hoop_rel_error": {
+                "mean": 0.03202090422946666,
+                "median": 0.02592570780172005,
+                "min": 0.002563859976753716,
+                "max": 0.1231889844464554
+              }
+            },
+            "uncertainty": {
+              "mean_std_von_mises": {
+                "mean": 0.07589215138634048,
+                "median": 0.06564764468075705,
+                "min": 0.036006651655579244,
+                "max": 0.14791476329593928
+              },
+              "max_std_von_mises": {
+                "mean": 0.5882150392294793,
+                "median": 0.47172515009550037,
+                "min": 0.2116702618618207,
+                "max": 1.8783859073673632
+              },
+              "rel_mean_std_von_mises": {
+                "mean": 0.054205980212606135,
+                "median": 0.053156346285816836,
+                "min": 0.03090334236544759,
+                "max": 0.09359234238031369
+              },
+              "mean_std_hoop": {
+                "mean": 0.17837543054391658,
+                "median": 0.15397747317413524,
+                "min": 0.078703492904614,
+                "max": 0.7259101590821352
+              },
+              "rel_mean_std_hoop": {
+                "mean": 0.08844014188430163,
+                "median": 0.07551804643818927,
+                "min": 0.042965680994808464,
+                "max": 0.33756818802915606
+              }
+            },
+            "spearman": {
+              "mean_std_von_mises": 0.6802881152460984,
+              "max_std_von_mises": 0.5490036014405762,
+              "rel_mean_std_von_mises": 0.8626650660264106,
+              "mean_std_hoop": 0.641968787515006,
+              "rel_mean_std_hoop": 0.6931572629051621
+            },
+            "spearman_by_error": {
+              "rel_l2_von_mises": {
+                "mean_std_von_mises": 0.6802881152460984,
+                "max_std_von_mises": 0.5490036014405762,
+                "rel_mean_std_von_mises": 0.8626650660264106,
+                "mean_std_hoop": 0.641968787515006,
+                "rel_mean_std_hoop": 0.6931572629051621
+              },
+              "rel_l2_hoop": {
+                "mean_std_von_mises": 0.5800240096038415,
+                "max_std_von_mises": 0.42684273709483794,
+                "rel_mean_std_von_mises": 0.7742136854741897,
+                "mean_std_hoop": 0.5854981992797119,
+                "rel_mean_std_hoop": 0.8020648259303721
+              },
+              "peak_hoop_rel_error": {
+                "mean_std_von_mises": 0.19971188475390156,
+                "max_std_von_mises": 0.13459783913565426,
+                "rel_mean_std_von_mises": 0.23284513805522208,
+                "mean_std_hoop": 0.18818727490996398,
+                "rel_mean_std_hoop": 0.1636014405762305
+              }
+            },
+            "coverage": {
+              "volume/displacement": 0.9438999640748,
+              "volume/von_mises": 0.9100830061198893,
+              "surface/hoop_stress": 0.8636707902044938,
+              "surface/von_mises": 0.8382984094925524
+            },
+            "coverage_calibrated": {
+              "surface/hoop_stress": 0.9478667003282,
+              "surface/von_mises": 0.956576622065135,
+              "volume/displacement": 0.9552857313929524,
+              "volume/von_mises": 0.9500293073999609
+            },
+            "diagnostics": {}
+          },
+          "ood": {
+            "n_samples": 100,
+            "rel_l2": {
+              "volume/displacement": {
+                "mean": 0.054382446281183425,
+                "median": 0.04316051114760629,
+                "min": 0.013423775691314891,
+                "max": 0.2868276661915314
+              },
+              "volume/von_mises": {
+                "mean": 0.14268344559186558,
+                "median": 0.13470567572581962,
+                "min": 0.05211877073903597,
+                "max": 0.27527370244789234
+              },
+              "surface/hoop_stress": {
+                "mean": 0.36644332798782675,
+                "median": 0.36472594415439197,
+                "min": 0.1399628360066931,
+                "max": 0.7337263400955879
+              },
+              "surface/von_mises": {
+                "mean": 0.33276242552225144,
+                "median": 0.33283424990127314,
+                "min": 0.13466414228022786,
+                "max": 0.562686266825854
+              }
+            },
+            "qoi": {
+              "max_von_mises_rel_error": {
+                "mean": 0.28257502730537387,
+                "median": 0.26882367880973335,
+                "min": 0.0042749583641686325,
+                "max": 0.6529521634490237
+              },
+              "argmax_distance": {
+                "mean": 0.21241472883546886,
+                "median": 0.02210531969519461,
+                "min": 0.0,
+                "max": 1.9833002506237256
+              },
+              "peak_hoop_rel_error": {
+                "mean": 0.2956133402001529,
+                "median": 0.30400045081170135,
+                "min": 0.00047231411971820545,
+                "max": 0.6140703364147831
+              }
+            },
+            "uncertainty": {
+              "mean_std_von_mises": {
+                "mean": 0.08291871716151332,
+                "median": 0.07916204590984349,
+                "min": 0.04244709446458355,
+                "max": 0.17467198545907667
+              },
+              "max_std_von_mises": {
+                "mean": 0.71041232853423,
+                "median": 0.6775484271299266,
+                "min": 0.18284042527345282,
+                "max": 1.9221481131416005
+              },
+              "rel_mean_std_von_mises": {
+                "mean": 0.06830883357354199,
+                "median": 0.0651728203320534,
+                "min": 0.04096393187965724,
+                "max": 0.10494354835035945
+              },
+              "mean_std_hoop": {
+                "mean": 0.34234002039063705,
+                "median": 0.3316508430082859,
+                "min": 0.13566154464771876,
+                "max": 0.7828552339911069
+              },
+              "rel_mean_std_hoop": {
+                "mean": 0.24964969322354336,
+                "median": 0.2289735769211426,
+                "min": 0.09456997647644029,
+                "max": 0.7999976089630301
+              }
+            },
+            "spearman": {
+              "mean_std_von_mises": 0.3434863486348635,
+              "max_std_von_mises": 0.25126912691269127,
+              "rel_mean_std_von_mises": 0.5734893489348935,
+              "mean_std_hoop": 0.34245424542454245,
+              "rel_mean_std_hoop": 0.45999399939994
+            },
+            "spearman_by_error": {
+              "rel_l2_von_mises": {
+                "mean_std_von_mises": 0.3434863486348635,
+                "max_std_von_mises": 0.25126912691269127,
+                "rel_mean_std_von_mises": 0.5734893489348935,
+                "mean_std_hoop": 0.34245424542454245,
+                "rel_mean_std_hoop": 0.45999399939994
+              },
+              "rel_l2_hoop": {
+                "mean_std_von_mises": -0.02861086108610861,
+                "max_std_von_mises": 0.013285328532853285,
+                "rel_mean_std_von_mises": 0.2534293429342934,
+                "mean_std_hoop": 0.3274887488748875,
+                "rel_mean_std_hoop": 0.7727212721272128
+              },
+              "peak_hoop_rel_error": {
+                "mean_std_von_mises": 0.041512151215121515,
+                "max_std_von_mises": 0.0944974497449745,
+                "rel_mean_std_von_mises": 0.28836483648364836,
+                "mean_std_hoop": 0.2073927392739274,
+                "rel_mean_std_hoop": 0.5580318031803181
+              }
+            },
+            "coverage": {
+              "volume/displacement": 0.8697341687007656,
+              "volume/von_mises": 0.8204797930766671,
+              "surface/hoop_stress": 0.6174683959940896,
+              "surface/von_mises": 0.62493843375472
+            },
+            "coverage_calibrated": {
+              "surface/hoop_stress": 0.8219504186504679,
+              "surface/von_mises": 0.8337711377442127,
+              "volume/displacement": 0.88788416731388,
+              "volume/von_mises": 0.8825931987129702
+            },
+            "diagnostics": {}
+          }
+        },
+        "pooled": {
+          "n_samples": 150,
+          "spearman": {
+            "mean_std_von_mises": 0.430957820347571,
+            "max_std_von_mises": 0.4391430730254678,
+            "rel_mean_std_von_mises": 0.7103800168896396,
+            "mean_std_hoop": 0.6832997022089871,
+            "rel_mean_std_hoop": 0.7475656695853149
+          }
+        },
+        "auroc_id_vs_ood": {
+          "mean_std_von_mises": 0.5902,
+          "max_std_von_mises": 0.6658,
+          "rel_mean_std_von_mises": 0.7572,
+          "mean_std_hoop": 0.8814,
+          "rel_mean_std_hoop": 0.9514
+        },
+        "ci": {
+          "n_resamples": 2000,
+          "confidence": 0.95,
+          "seed": 0,
+          "splits": {
+            "id": {
+              "rel_l2": {
+                "volume/displacement": [
+                  0.02622081947269812,
+                  0.03698048176107103
+                ],
+                "volume/von_mises": [
+                  0.05418219213896867,
+                  0.06767772711495233
+                ],
+                "surface/hoop_stress": [
+                  0.06607204031980406,
+                  0.09916406079764388
+                ],
+                "surface/von_mises": [
+                  0.06623746360817095,
+                  0.09457959396464405
+                ]
+              },
+              "qoi": {
+                "max_von_mises_rel_error": [
+                  0.03154680016093331,
+                  0.05379582181527213
+                ],
+                "argmax_distance": [
+                  0.0047910810954447875,
+                  0.11867823425141394
+                ],
+                "peak_hoop_rel_error": [
+                  0.025485046627953957,
+                  0.039201578140923815
+                ]
+              },
+              "spearman_by_error": {
+                "rel_l2_von_mises": {
+                  "mean_std_von_mises": [
+                    0.4845630550461913,
+                    0.8145954001947768
+                  ],
+                  "max_std_von_mises": [
+                    0.306452293604769,
+                    0.7344855956856485
+                  ],
+                  "rel_mean_std_von_mises": [
+                    0.717926862023126,
+                    0.9259770848058205
+                  ],
+                  "mean_std_hoop": [
+                    0.43508757211356214,
+                    0.7889158622332125
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.5165333055739553,
+                    0.8061637054446779
+                  ]
+                },
+                "rel_l2_hoop": {
+                  "mean_std_von_mises": [
+                    0.3684747116884808,
+                    0.7279889878374477
+                  ],
+                  "max_std_von_mises": [
+                    0.17330837785091005,
+                    0.6193292613435735
+                  ],
+                  "rel_mean_std_von_mises": [
+                    0.6196506745287234,
+                    0.8643993645100544
+                  ],
+                  "mean_std_hoop": [
+                    0.36720740759900783,
+                    0.7423803582768335
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.6570167875308658,
+                    0.8842397559587898
+                  ]
+                },
+                "peak_hoop_rel_error": {
+                  "mean_std_von_mises": [
+                    -0.11156510883313117,
+                    0.4862561911747571
+                  ],
+                  "max_std_von_mises": [
+                    -0.14974976255271422,
+                    0.40427742246153103
+                  ],
+                  "rel_mean_std_von_mises": [
+                    -0.0851094752313411,
+                    0.5023895138716374
+                  ],
+                  "mean_std_hoop": [
+                    -0.11724770119436585,
+                    0.4753154740638635
+                  ],
+                  "rel_mean_std_hoop": [
+                    -0.108891706867143,
+                    0.4196367875627129
+                  ]
+                }
+              },
+              "coverage": {
+                "surface/hoop_stress": [
+                  0.8294112540129982,
+                  0.8961657197691989
+                ],
+                "surface/von_mises": [
+                  0.806345459791509,
+                  0.8692477715152717
+                ],
+                "volume/displacement": [
+                  0.9180191514084685,
+                  0.9640493543688841
+                ],
+                "volume/von_mises": [
+                  0.895973231072414,
+                  0.9237078484136395
+                ]
+              },
+              "coverage_calibrated": {
+                "surface/hoop_stress": [
+                  0.9301315011034592,
+                  0.9650475409143532
+                ],
+                "surface/von_mises": [
+                  0.9434321369422871,
+                  0.9691514557007201
+                ],
+                "volume/displacement": [
+                  0.9316347711783526,
+                  0.972920472000886
+                ],
+                "volume/von_mises": [
+                  0.9407060692803735,
+                  0.9589987322973238
+                ]
+              }
+            },
+            "ood": {
+              "rel_l2": {
+                "volume/displacement": [
+                  0.046641691525764264,
+                  0.06380735086558527
+                ],
+                "volume/von_mises": [
+                  0.1315631955492765,
+                  0.15388978735255984
+                ],
+                "surface/hoop_stress": [
+                  0.3390652325089247,
+                  0.3945581066038728
+                ],
+                "surface/von_mises": [
+                  0.3098844223970529,
+                  0.35629069650698675
+                ]
+              },
+              "qoi": {
+                "max_von_mises_rel_error": [
+                  0.2412492473784809,
+                  0.3229839291118371
+                ],
+                "argmax_distance": [
+                  0.13219098824285236,
+                  0.30504935704721414
+                ],
+                "peak_hoop_rel_error": [
+                  0.2602723629915067,
+                  0.3300155497017684
+                ]
+              },
+              "spearman_by_error": {
+                "rel_l2_von_mises": {
+                  "mean_std_von_mises": [
+                    0.1499069515759703,
+                    0.5080667588107244
+                  ],
+                  "max_std_von_mises": [
+                    0.06191319541946561,
+                    0.4225122217928854
+                  ],
+                  "rel_mean_std_von_mises": [
+                    0.4063383467882125,
+                    0.6918664637045423
+                  ],
+                  "mean_std_hoop": [
+                    0.1378476661818708,
+                    0.5164569485613018
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.2975518524227521,
+                    0.6060100642364783
+                  ]
+                },
+                "rel_l2_hoop": {
+                  "mean_std_von_mises": [
+                    -0.21885653545043887,
+                    0.1750486097567662
+                  ],
+                  "max_std_von_mises": [
+                    -0.20473643996883548,
+                    0.2222470231181538
+                  ],
+                  "rel_mean_std_von_mises": [
+                    0.06939143947654043,
+                    0.4310623203839217
+                  ],
+                  "mean_std_hoop": [
+                    0.1400411098484127,
+                    0.4992891146403964
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.6819445962410626,
+                    0.837990715425414
+                  ]
+                },
+                "peak_hoop_rel_error": {
+                  "mean_std_von_mises": [
+                    -0.1526313694469683,
+                    0.2388825197458096
+                  ],
+                  "max_std_von_mises": [
+                    -0.10692528811111343,
+                    0.2855554467080438
+                  ],
+                  "rel_mean_std_von_mises": [
+                    0.10105548232104414,
+                    0.45288272585569156
+                  ],
+                  "mean_std_hoop": [
+                    -0.002498747528760596,
+                    0.3948857352618475
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.41084780647499963,
+                    0.6731048361115788
+                  ]
+                }
+              },
+              "coverage": {
+                "surface/hoop_stress": [
+                  0.581640226609323,
+                  0.6542554205099257
+                ],
+                "surface/von_mises": [
+                  0.5934644942747939,
+                  0.6563095934392185
+                ],
+                "volume/displacement": [
+                  0.8405838178945252,
+                  0.8939139165715472
+                ],
+                "volume/von_mises": [
+                  0.800209605112889,
+                  0.8391235724964675
+                ]
+              },
+              "coverage_calibrated": {
+                "surface/hoop_stress": [
+                  0.7988979445579579,
+                  0.8455691733161359
+                ],
+                "surface/von_mises": [
+                  0.8121803420233201,
+                  0.8553092106361883
+                ],
+                "volume/displacement": [
+                  0.8604824093537511,
+                  0.9103565254262443
+                ],
+                "volume/von_mises": [
+                  0.8663532787113244,
+                  0.8973188274505506
+                ]
+              }
+            }
+          },
+          "pooled": {
+            "spearman": {
+              "mean_std_von_mises": [
+                0.28588954483028867,
+                0.5486426982942045
+              ],
+              "max_std_von_mises": [
+                0.30012394212929855,
+                0.5518232681548771
+              ],
+              "rel_mean_std_von_mises": [
+                0.6166914849087617,
+                0.7833105776935967
+              ],
+              "mean_std_hoop": [
+                0.5897414330408849,
+                0.7584710038253701
+              ],
+              "rel_mean_std_hoop": [
+                0.6682841775577212,
+                0.8119769449433236
+              ]
+            }
+          },
+          "auroc_id_vs_ood": {
+            "mean_std_von_mises": [
+              0.488595,
+              0.68341
+            ],
+            "max_std_von_mises": [
+              0.56738,
+              0.757805
+            ],
+            "rel_mean_std_von_mises": [
+              0.673575,
+              0.8378099999999999
+            ],
+            "mean_std_hoop": [
+              0.8177949999999999,
+              0.9376199999999999
+            ],
+            "rel_mean_std_hoop": [
+              0.905395,
+              0.9872049999999999
+            ]
+          }
+        },
+        "method": "finetune_k5",
+        "calibration": {
+          "split": "val",
+          "scale": {
+            "volume/displacement": 1.0975514585334876,
+            "volume/von_mises": 1.2901588181975006,
+            "surface/hoop_stress": 1.578538955792023,
+            "surface/von_mises": 1.7498587196952262
+          }
+        },
+        "spread_to_error": {
+          "id": {
+            "volume/von_mises": {
+              "ratio": 1.2078109497578489,
+              "ci": [
+                1.1283603850676602,
+                1.2999471225666752
+              ]
+            },
+            "surface/hoop_stress": {
+              "ratio": 1.030394670070436,
+              "ci": [
+                0.9179605132846865,
+                1.1735041304540628
+              ]
+            }
+          },
+          "ood": {
+            "volume/von_mises": {
+              "ratio": 0.7768359968741314,
+              "ci": [
+                0.7278687335125291,
+                0.8328890681477626
+              ]
+            },
+            "surface/hoop_stress": {
+              "ratio": 0.5398230665140905,
+              "ci": [
+                0.49801888637309705,
+                0.5884971201021407
+              ]
+            }
+          }
+        }
+      },
+      "10": {
+        "splits": {
+          "id": {
+            "n_samples": 50,
+            "rel_l2": {
+              "volume/displacement": {
+                "mean": 0.027617307145347894,
+                "median": 0.0206882872970598,
+                "min": 0.008685742877739183,
+                "max": 0.10746663919545266
+              },
+              "volume/von_mises": {
+                "mean": 0.055606770131143436,
+                "median": 0.04802459912680565,
+                "min": 0.023783245460818864,
+                "max": 0.11056234421781223
+              },
+              "surface/hoop_stress": {
+                "mean": 0.07503727015077848,
+                "median": 0.05365198056920842,
+                "min": 0.0218548100901078,
+                "max": 0.3448915791266832
+              },
+              "surface/von_mises": {
+                "mean": 0.07300828026098113,
+                "median": 0.053908278030326676,
+                "min": 0.02265086198261593,
+                "max": 0.2999505969087514
+              }
+            },
+            "qoi": {
+              "max_von_mises_rel_error": {
+                "mean": 0.03652126390470157,
+                "median": 0.026412190245719416,
+                "min": 0.003539538458624331,
+                "max": 0.18523471405568304
+              },
+              "argmax_distance": {
+                "mean": 0.051974877692998495,
+                "median": 0.00737800185733272,
+                "min": 0.0,
+                "max": 1.7175663763993005
+              },
+              "peak_hoop_rel_error": {
+                "mean": 0.029335473282808028,
+                "median": 0.0230684757299207,
+                "min": 0.001189229109000069,
+                "max": 0.11448966780173536
+              }
+            },
+            "uncertainty": {
+              "mean_std_von_mises": {
+                "mean": 0.06779304421912108,
+                "median": 0.05906612897300456,
+                "min": 0.027706707148951407,
+                "max": 0.1379800378641306
+              },
+              "max_std_von_mises": {
+                "mean": 0.5076137184571574,
+                "median": 0.44611114423886233,
+                "min": 0.21859786320820973,
+                "max": 1.4522654633570216
+              },
+              "rel_mean_std_von_mises": {
+                "mean": 0.047834466873912615,
+                "median": 0.04571245784657909,
+                "min": 0.027264269748300627,
+                "max": 0.08165217936577222
+              },
+              "mean_std_hoop": {
+                "mean": 0.16322497987943924,
+                "median": 0.13551290135289468,
+                "min": 0.06207911619912778,
+                "max": 0.6938299390857815
+              },
+              "rel_mean_std_hoop": {
+                "mean": 0.08059832984005572,
+                "median": 0.0687929335823517,
+                "min": 0.03368986536607362,
+                "max": 0.32205725876786373
+              }
+            },
+            "spearman": {
+              "mean_std_von_mises": 0.6462905162064826,
+              "max_std_von_mises": 0.6318847539015606,
+              "rel_mean_std_von_mises": 0.9087635054021609,
+              "mean_std_hoop": 0.705546218487395,
+              "rel_mean_std_hoop": 0.8027370948379352
+            },
+            "spearman_by_error": {
+              "rel_l2_von_mises": {
+                "mean_std_von_mises": 0.6462905162064826,
+                "max_std_von_mises": 0.6318847539015606,
+                "rel_mean_std_von_mises": 0.9087635054021609,
+                "mean_std_hoop": 0.705546218487395,
+                "rel_mean_std_hoop": 0.8027370948379352
+              },
+              "rel_l2_hoop": {
+                "mean_std_von_mises": 0.5555342136854742,
+                "max_std_von_mises": 0.5202881152460984,
+                "rel_mean_std_von_mises": 0.8122448979591836,
+                "mean_std_hoop": 0.6331332533013205,
+                "rel_mean_std_hoop": 0.8483553421368547
+              },
+              "peak_hoop_rel_error": {
+                "mean_std_von_mises": 0.05152460984393757,
+                "max_std_von_mises": 0.14333733493397358,
+                "rel_mean_std_von_mises": 0.21872749099639857,
+                "mean_std_hoop": 0.21930372148859545,
+                "rel_mean_std_hoop": 0.3376230492196879
+              }
+            },
+            "coverage": {
+              "volume/displacement": 0.9215207704379723,
+              "volume/von_mises": 0.9094369827874174,
+              "surface/hoop_stress": 0.881090633678364,
+              "surface/von_mises": 0.8533198687200202
+            },
+            "coverage_calibrated": {
+              "surface/hoop_stress": 0.9662963898005554,
+              "surface/von_mises": 0.9645291593032063,
+              "volume/displacement": 0.9535855870618859,
+              "volume/von_mises": 0.9557174640590433
+            },
+            "diagnostics": {}
+          },
+          "ood": {
+            "n_samples": 100,
+            "rel_l2": {
+              "volume/displacement": {
+                "mean": 0.05024341058678858,
+                "median": 0.03621904589921571,
+                "min": 0.008731377319170735,
+                "max": 0.2827461074116372
+              },
+              "volume/von_mises": {
+                "mean": 0.13903657291106838,
+                "median": 0.12734710059312618,
+                "min": 0.03749628439243169,
+                "max": 0.2718924189095595
+              },
+              "surface/hoop_stress": {
+                "mean": 0.3505697772005668,
+                "median": 0.32822648879653543,
+                "min": 0.12099504098522917,
+                "max": 0.6875094513657416
+              },
+              "surface/von_mises": {
+                "mean": 0.3184672522246019,
+                "median": 0.30918457424474655,
+                "min": 0.11811527424248446,
+                "max": 0.5444707148601249
+              }
+            },
+            "qoi": {
+              "max_von_mises_rel_error": {
+                "mean": 0.2789006036886028,
+                "median": 0.2629341334356964,
+                "min": 0.00024618814760343945,
+                "max": 0.6542196286944748
+              },
+              "argmax_distance": {
+                "mean": 0.2504810829715678,
+                "median": 0.02232249571758338,
+                "min": 0.0,
+                "max": 1.8449109747717145
+              },
+              "peak_hoop_rel_error": {
+                "mean": 0.2919064299174393,
+                "median": 0.30769598013342325,
+                "min": 0.0002441925706938263,
+                "max": 0.5931602706846578
+              }
+            },
+            "uncertainty": {
+              "mean_std_von_mises": {
+                "mean": 0.07391938710683764,
+                "median": 0.07292682440615898,
+                "min": 0.030596926368690387,
+                "max": 0.1709181261268402
+              },
+              "max_std_von_mises": {
+                "mean": 0.6937685270358326,
+                "median": 0.6521222382848368,
+                "min": 0.16775333793199776,
+                "max": 1.9158164100189297
+              },
+              "rel_mean_std_von_mises": {
+                "mean": 0.06012462271604615,
+                "median": 0.05810523896859433,
+                "min": 0.0295358692413385,
+                "max": 0.091909751717072
+              },
+              "mean_std_hoop": {
+                "mean": 0.3084507218907573,
+                "median": 0.29600694107425346,
+                "min": 0.1038631072688718,
+                "max": 0.7440981797746266
+              },
+              "rel_mean_std_hoop": {
+                "mean": 0.22445085673748186,
+                "median": 0.1984913499009767,
+                "min": 0.07974069439001269,
+                "max": 0.6686062743672118
+              }
+            },
+            "spearman": {
+              "mean_std_von_mises": 0.4084128412841284,
+              "max_std_von_mises": 0.353051305130513,
+              "rel_mean_std_von_mises": 0.6872607260726072,
+              "mean_std_hoop": 0.49305730573057305,
+              "rel_mean_std_hoop": 0.5556675667566756
+            },
+            "spearman_by_error": {
+              "rel_l2_von_mises": {
+                "mean_std_von_mises": 0.4084128412841284,
+                "max_std_von_mises": 0.353051305130513,
+                "rel_mean_std_von_mises": 0.6872607260726072,
+                "mean_std_hoop": 0.49305730573057305,
+                "rel_mean_std_hoop": 0.5556675667566756
+              },
+              "rel_l2_hoop": {
+                "mean_std_von_mises": 0.07767176717671767,
+                "max_std_von_mises": 0.12662466246624662,
+                "rel_mean_std_von_mises": 0.3400300030003,
+                "mean_std_hoop": 0.4933093309330933,
+                "rel_mean_std_hoop": 0.8065406540654065
+              },
+              "peak_hoop_rel_error": {
+                "mean_std_von_mises": 0.08163216321632163,
+                "max_std_von_mises": 0.16076807680768077,
+                "rel_mean_std_von_mises": 0.36072007200720074,
+                "mean_std_hoop": 0.3645844584458446,
+                "rel_mean_std_hoop": 0.6546414641464147
+              }
+            },
+            "coverage": {
+              "volume/displacement": 0.8272148563186509,
+              "volume/von_mises": 0.7955851963830023,
+              "surface/hoop_stress": 0.5838121819077328,
+              "surface/von_mises": 0.580528648826137
+            },
+            "coverage_calibrated": {
+              "surface/hoop_stress": 0.8120177310786406,
+              "surface/von_mises": 0.8255623050402233,
+              "volume/displacement": 0.878608502995673,
+              "volume/von_mises": 0.8721152779318762
+            },
+            "diagnostics": {}
+          }
+        },
+        "pooled": {
+          "n_samples": 150,
+          "spearman": {
+            "mean_std_von_mises": 0.4353917951908974,
+            "max_std_von_mises": 0.5474643317480777,
+            "rel_mean_std_von_mises": 0.7761998311036046,
+            "mean_std_hoop": 0.743348593270812,
+            "rel_mean_std_hoop": 0.7902769011956087
+          }
+        },
+        "auroc_id_vs_ood": {
+          "mean_std_von_mises": 0.5676,
+          "max_std_von_mises": 0.717,
+          "rel_mean_std_von_mises": 0.7542,
+          "mean_std_hoop": 0.8582,
+          "rel_mean_std_hoop": 0.942
+        },
+        "ci": {
+          "n_resamples": 2000,
+          "confidence": 0.95,
+          "seed": 0,
+          "splits": {
+            "id": {
+              "rel_l2": {
+                "volume/displacement": [
+                  0.022764296759442217,
+                  0.03286617972128505
+                ],
+                "volume/von_mises": [
+                  0.04908030200709416,
+                  0.062268034504192
+                ],
+                "surface/hoop_stress": [
+                  0.05936185711774988,
+                  0.0935113068706566
+                ],
+                "surface/von_mises": [
+                  0.05944352151050864,
+                  0.08893264628985023
+                ]
+              },
+              "qoi": {
+                "max_von_mises_rel_error": [
+                  0.02700595937767729,
+                  0.047419549950017424
+                ],
+                "argmax_distance": [
+                  0.005529804747389106,
+                  0.12908759271504783
+                ],
+                "peak_hoop_rel_error": [
+                  0.023139649438628705,
+                  0.035702287490814825
+                ]
+              },
+              "spearman_by_error": {
+                "rel_l2_von_mises": {
+                  "mean_std_von_mises": [
+                    0.4387092488657772,
+                    0.7834020647970531
+                  ],
+                  "max_std_von_mises": [
+                    0.41196632083889545,
+                    0.7901345836397319
+                  ],
+                  "rel_mean_std_von_mises": [
+                    0.8229019381522629,
+                    0.9489054249069244
+                  ],
+                  "mean_std_hoop": [
+                    0.5149981370783597,
+                    0.8192667656688232
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.6526222443445624,
+                    0.8965569472672626
+                  ]
+                },
+                "rel_l2_hoop": {
+                  "mean_std_von_mises": [
+                    0.3438430482062035,
+                    0.7188889539333819
+                  ],
+                  "max_std_von_mises": [
+                    0.28202614227829076,
+                    0.6883566799523273
+                  ],
+                  "rel_mean_std_von_mises": [
+                    0.6882083357559685,
+                    0.8813652409831793
+                  ],
+                  "mean_std_hoop": [
+                    0.423258114092804,
+                    0.7768350724288191
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.7244564873666547,
+                    0.9122274434582534
+                  ]
+                },
+                "peak_hoop_rel_error": {
+                  "mean_std_von_mises": [
+                    -0.2511627766747445,
+                    0.3431341768298812
+                  ],
+                  "max_std_von_mises": [
+                    -0.1593398811019297,
+                    0.42655588294453095
+                  ],
+                  "rel_mean_std_von_mises": [
+                    -0.07216614233333017,
+                    0.4833679785559684
+                  ],
+                  "mean_std_hoop": [
+                    -0.06534269145555727,
+                    0.4805045565327081
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.08506086296870534,
+                    0.5546161869035551
+                  ]
+                }
+              },
+              "coverage": {
+                "surface/hoop_stress": [
+                  0.8495222646224982,
+                  0.911004027683352
+                ],
+                "surface/von_mises": [
+                  0.8235144820295983,
+                  0.8811390810177772
+                ],
+                "volume/displacement": [
+                  0.8948435401461279,
+                  0.9423933653425665
+                ],
+                "volume/von_mises": [
+                  0.8953327633093738,
+                  0.9226298804567495
+                ]
+              },
+              "coverage_calibrated": {
+                "surface/hoop_stress": [
+                  0.9530378098256435,
+                  0.9787182895458741
+                ],
+                "surface/von_mises": [
+                  0.9535844276453562,
+                  0.9745208239748187
+                ],
+                "volume/displacement": [
+                  0.9333681069212936,
+                  0.9688791301054959
+                ],
+                "volume/von_mises": [
+                  0.9475113513997925,
+                  0.963397962252195
+                ]
+              }
+            },
+            "ood": {
+              "rel_l2": {
+                "volume/displacement": [
+                  0.04265011318503047,
+                  0.0592780362799229
+                ],
+                "volume/von_mises": [
+                  0.12780144029194168,
+                  0.15039042856571866
+                ],
+                "surface/hoop_stress": [
+                  0.3234576761483169,
+                  0.3783538919382902
+                ],
+                "surface/von_mises": [
+                  0.295503451006536,
+                  0.3413534909119623
+                ]
+              },
+              "qoi": {
+                "max_von_mises_rel_error": [
+                  0.2377443050013767,
+                  0.3192591635293687
+                ],
+                "argmax_distance": [
+                  0.1607268377889402,
+                  0.35156602112792984
+                ],
+                "peak_hoop_rel_error": [
+                  0.2576105757971352,
+                  0.3249291322797055
+                ]
+              },
+              "spearman_by_error": {
+                "rel_l2_von_mises": {
+                  "mean_std_von_mises": [
+                    0.21704121878644644,
+                    0.5651077319655495
+                  ],
+                  "max_std_von_mises": [
+                    0.16361332916098206,
+                    0.5173972511263643
+                  ],
+                  "rel_mean_std_von_mises": [
+                    0.5413787890765785,
+                    0.7899683139531907
+                  ],
+                  "mean_std_hoop": [
+                    0.3151474059072441,
+                    0.639712068280773
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.39788359337720786,
+                    0.6865898613512526
+                  ]
+                },
+                "rel_l2_hoop": {
+                  "mean_std_von_mises": [
+                    -0.11686673343428572,
+                    0.27207323309402337
+                  ],
+                  "max_std_von_mises": [
+                    -0.08945453335861514,
+                    0.3214132560798861
+                  ],
+                  "rel_mean_std_von_mises": [
+                    0.16126250174879123,
+                    0.5002400467316858
+                  ],
+                  "mean_std_hoop": [
+                    0.3285030287634202,
+                    0.6429925263383683
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.7259364918463457,
+                    0.8645071233808912
+                  ]
+                },
+                "peak_hoop_rel_error": {
+                  "mean_std_von_mises": [
+                    -0.12525072400400272,
+                    0.273938056799963
+                  ],
+                  "max_std_von_mises": [
+                    -0.04231107278044346,
+                    0.3529453428818136
+                  ],
+                  "rel_mean_std_von_mises": [
+                    0.1947485329522992,
+                    0.5089350061617417
+                  ],
+                  "mean_std_hoop": [
+                    0.1753832407955993,
+                    0.5298740669533691
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.5359788478890292,
+                    0.7437519199310881
+                  ]
+                }
+              },
+              "coverage": {
+                "surface/hoop_stress": [
+                  0.5521928769788139,
+                  0.6155706407306274
+                ],
+                "surface/von_mises": [
+                  0.5518601150683791,
+                  0.6092171672839571
+                ],
+                "volume/displacement": [
+                  0.7961829895792889,
+                  0.8547675524252014
+                ],
+                "volume/von_mises": [
+                  0.7745681233196158,
+                  0.8156683421067498
+                ]
+              },
+              "coverage_calibrated": {
+                "surface/hoop_stress": [
+                  0.7891564697055612,
+                  0.8353606961879182
+                ],
+                "surface/von_mises": [
+                  0.8062642064744658,
+                  0.8456702582007145
+                ],
+                "volume/displacement": [
+                  0.850687350188564,
+                  0.9023100364095817
+                ],
+                "volume/von_mises": [
+                  0.855236957947879,
+                  0.8876928340182588
+                ]
+              }
+            }
+          },
+          "pooled": {
+            "spearman": {
+              "mean_std_von_mises": [
+                0.2900976649571331,
+                0.552490981836112
+              ],
+              "max_std_von_mises": [
+                0.42750081814774443,
+                0.6515926770361697
+              ],
+              "rel_mean_std_von_mises": [
+                0.6914471583934455,
+                0.8371933387720943
+              ],
+              "mean_std_hoop": [
+                0.6654816728256077,
+                0.806412737583307
+              ],
+              "rel_mean_std_hoop": [
+                0.7179881564038638,
+                0.8462406138295279
+              ]
+            }
+          },
+          "auroc_id_vs_ood": {
+            "mean_std_von_mises": [
+              0.46937000000000006,
+              0.663005
+            ],
+            "max_std_von_mises": [
+              0.6295900000000001,
+              0.8008
+            ],
+            "rel_mean_std_von_mises": [
+              0.6705949999999999,
+              0.83321
+            ],
+            "mean_std_hoop": [
+              0.7866,
+              0.92
+            ],
+            "rel_mean_std_hoop": [
+              0.89,
+              0.9804
+            ]
+          }
+        },
+        "method": "finetune_k10",
+        "calibration": {
+          "split": "val",
+          "scale": {
+            "volume/displacement": 1.2480724265965955,
+            "volume/von_mises": 1.3428417139651436,
+            "surface/hoop_stress": 1.6669865012074219,
+            "surface/von_mises": 1.8521816479077533
+          }
+        },
+        "spread_to_error": {
+          "id": {
+            "volume/von_mises": {
+              "ratio": 1.1915187081513614,
+              "ci": [
+                1.1129164055164065,
+                1.2839079428752453
+              ]
+            },
+            "surface/hoop_stress": {
+              "ratio": 1.0352576325716074,
+              "ci": [
+                0.921364633268198,
+                1.1772243076417481
+              ]
+            }
+          },
+          "ood": {
+            "volume/von_mises": {
+              "ratio": 0.7173627090223883,
+              "ci": [
+                0.6717839362219935,
+                0.7694363871206005
+              ]
+            },
+            "surface/hoop_stress": {
+              "ratio": 0.4968930002968656,
+              "ci": [
+                0.4613164760233027,
+                0.5362654679945981
+              ]
+            }
+          }
+        }
+      },
+      "20": {
+        "splits": {
+          "id": {
+            "n_samples": 50,
+            "rel_l2": {
+              "volume/displacement": {
+                "mean": 0.030065055402961994,
+                "median": 0.024956706162236802,
+                "min": 0.009807409958753652,
+                "max": 0.1206835399572485
+              },
+              "volume/von_mises": {
+                "mean": 0.05820084683640062,
+                "median": 0.051955575715984186,
+                "min": 0.0274255470809598,
+                "max": 0.11070504709640197
+              },
+              "surface/hoop_stress": {
+                "mean": 0.07867418854035452,
+                "median": 0.06698085451830928,
+                "min": 0.023319983692334782,
+                "max": 0.35215123521353436
+              },
+              "surface/von_mises": {
+                "mean": 0.07689941360367085,
+                "median": 0.06407284071517087,
+                "min": 0.02514052110887368,
+                "max": 0.3108048762867837
+              }
+            },
+            "qoi": {
+              "max_von_mises_rel_error": {
+                "mean": 0.03261866054592251,
+                "median": 0.021038148589453833,
+                "min": 0.0012675567877139344,
+                "max": 0.1663434262587971
+              },
+              "argmax_distance": {
+                "mean": 0.045445559958958326,
+                "median": 0.00737800185733272,
+                "min": 0.0,
+                "max": 1.7175663763993005
+              },
+              "peak_hoop_rel_error": {
+                "mean": 0.0314713481220684,
+                "median": 0.028815425358652436,
+                "min": 0.00022083023145466447,
+                "max": 0.0934467645420892
+              }
+            },
+            "uncertainty": {
+              "mean_std_von_mises": {
+                "mean": 0.07256506459767058,
+                "median": 0.06671025313461854,
+                "min": 0.030149507489648675,
+                "max": 0.1388214597457515
+              },
+              "max_std_von_mises": {
+                "mean": 0.5921557242951052,
+                "median": 0.5349558803624173,
+                "min": 0.23008116460211875,
+                "max": 1.792471426685533
+              },
+              "rel_mean_std_von_mises": {
+                "mean": 0.05117261648275857,
+                "median": 0.04892014060077865,
+                "min": 0.029685602550139408,
+                "max": 0.08377210808313247
+              },
+              "mean_std_hoop": {
+                "mean": 0.18184937377352084,
+                "median": 0.15357311406641036,
+                "min": 0.07100215124872221,
+                "max": 0.6798846101157179
+              },
+              "rel_mean_std_hoop": {
+                "mean": 0.08859461103071929,
+                "median": 0.0761314932693592,
+                "min": 0.03933678098236609,
+                "max": 0.30232682385575904
+              }
+            },
+            "spearman": {
+              "mean_std_von_mises": 0.6443697478991597,
+              "max_std_von_mises": 0.5394957983193277,
+              "rel_mean_std_von_mises": 0.9025210084033614,
+              "mean_std_hoop": 0.6104681872749099,
+              "rel_mean_std_hoop": 0.7607683073229292
+            },
+            "spearman_by_error": {
+              "rel_l2_von_mises": {
+                "mean_std_von_mises": 0.6443697478991597,
+                "max_std_von_mises": 0.5394957983193277,
+                "rel_mean_std_von_mises": 0.9025210084033614,
+                "mean_std_hoop": 0.6104681872749099,
+                "rel_mean_std_hoop": 0.7607683073229292
+              },
+              "rel_l2_hoop": {
+                "mean_std_von_mises": 0.4982953181272509,
+                "max_std_von_mises": 0.33051620648259306,
+                "rel_mean_std_von_mises": 0.7974549819927971,
+                "mean_std_hoop": 0.4715966386554622,
+                "rel_mean_std_hoop": 0.8304921968787515
+              },
+              "peak_hoop_rel_error": {
+                "mean_std_von_mises": 0.08926770708283313,
+                "max_std_von_mises": 0.1228811524609844,
+                "rel_mean_std_von_mises": 0.20355342136854743,
+                "mean_std_hoop": 0.09397358943577432,
+                "rel_mean_std_hoop": 0.17512605042016807
+              }
+            },
+            "coverage": {
+              "volume/displacement": 0.9351613167531182,
+              "volume/von_mises": 0.9103697774528403,
+              "surface/hoop_stress": 0.8887907094168139,
+              "surface/von_mises": 0.858495329462257
+            },
+            "coverage_calibrated": {
+              "surface/hoop_stress": 0.9603635445594547,
+              "surface/von_mises": 0.9617520828073719,
+              "volume/displacement": 0.9485639374019148,
+              "volume/von_mises": 0.9548855120601526
+            },
+            "diagnostics": {}
+          },
+          "ood": {
+            "n_samples": 100,
+            "rel_l2": {
+              "volume/displacement": {
+                "mean": 0.0498191731555806,
+                "median": 0.036479200278902876,
+                "min": 0.010493471743909107,
+                "max": 0.2880269342915159
+              },
+              "volume/von_mises": {
+                "mean": 0.12902384288067417,
+                "median": 0.11634729270319552,
+                "min": 0.04180609149703791,
+                "max": 0.260889140913707
+              },
+              "surface/hoop_stress": {
+                "mean": 0.30655694148825835,
+                "median": 0.2694421918673522,
+                "min": 0.08647377794903521,
+                "max": 0.6960609746884701
+              },
+              "surface/von_mises": {
+                "mean": 0.2809507823200438,
+                "median": 0.24656864291484343,
+                "min": 0.08375692351792247,
+                "max": 0.5211749285687798
+              }
+            },
+            "qoi": {
+              "max_von_mises_rel_error": {
+                "mean": 0.2593780592325599,
+                "median": 0.23379164925510326,
+                "min": 2.6444386653866933e-05,
+                "max": 0.6197401848592883
+              },
+              "argmax_distance": {
+                "mean": 0.2073998219179375,
+                "median": 0.02210531969519461,
+                "min": 0.0,
+                "max": 1.9833002506237256
+              },
+              "peak_hoop_rel_error": {
+                "mean": 0.26568242985199236,
+                "median": 0.25542123534836075,
+                "min": 0.0018711815139666977,
+                "max": 0.5584209650803102
+              }
+            },
+            "uncertainty": {
+              "mean_std_von_mises": {
+                "mean": 0.07635447537634926,
+                "median": 0.07521677212988939,
+                "min": 0.03446458110423936,
+                "max": 0.1709856439501573
+              },
+              "max_std_von_mises": {
+                "mean": 0.7081873358968467,
+                "median": 0.6281000920241256,
+                "min": 0.14397582423771293,
+                "max": 1.8285518244856511
+              },
+              "rel_mean_std_von_mises": {
+                "mean": 0.06205037696299346,
+                "median": 0.06071074361931608,
+                "min": 0.03312745507030429,
+                "max": 0.10250243204172997
+              },
+              "mean_std_hoop": {
+                "mean": 0.3065876232923298,
+                "median": 0.2881921106481914,
+                "min": 0.10662720175201063,
+                "max": 0.7691523755600838
+              },
+              "rel_mean_std_hoop": {
+                "mean": 0.2176154631982571,
+                "median": 0.191748654704113,
+                "min": 0.07842254826476489,
+                "max": 0.7641036233964392
+              }
+            },
+            "spearman": {
+              "mean_std_von_mises": 0.4523372337233723,
+              "max_std_von_mises": 0.356039603960396,
+              "rel_mean_std_von_mises": 0.7776657665766576,
+              "mean_std_hoop": 0.5762016201620161,
+              "rel_mean_std_hoop": 0.6136093609360936
+            },
+            "spearman_by_error": {
+              "rel_l2_von_mises": {
+                "mean_std_von_mises": 0.4523372337233723,
+                "max_std_von_mises": 0.356039603960396,
+                "rel_mean_std_von_mises": 0.7776657665766576,
+                "mean_std_hoop": 0.5762016201620161,
+                "rel_mean_std_hoop": 0.6136093609360936
+              },
+              "rel_l2_hoop": {
+                "mean_std_von_mises": 0.2291029102910291,
+                "max_std_von_mises": 0.2454005400540054,
+                "rel_mean_std_von_mises": 0.5516831683168317,
+                "mean_std_hoop": 0.589030903090309,
+                "rel_mean_std_hoop": 0.8525532553255325
+              },
+              "peak_hoop_rel_error": {
+                "mean_std_von_mises": 0.1781818181818182,
+                "max_std_von_mises": 0.26175817581758176,
+                "rel_mean_std_von_mises": 0.504026402640264,
+                "mean_std_hoop": 0.45795379537953795,
+                "rel_mean_std_hoop": 0.6854125412541254
+              }
+            },
+            "coverage": {
+              "volume/displacement": 0.8605833240874292,
+              "volume/von_mises": 0.8234078553200932,
+              "surface/hoop_stress": 0.6530126416023642,
+              "surface/von_mises": 0.6474306353636513
+            },
+            "coverage_calibrated": {
+              "surface/hoop_stress": 0.8432112953538007,
+              "surface/von_mises": 0.8542932195041865,
+              "volume/displacement": 0.8802190239099079,
+              "volume/von_mises": 0.8928856235437701
+            },
+            "diagnostics": {}
+          }
+        },
+        "pooled": {
+          "n_samples": 150,
+          "spearman": {
+            "mean_std_von_mises": 0.45100493355260235,
+            "max_std_von_mises": 0.45003777945686474,
+            "rel_mean_std_von_mises": 0.8110244899773323,
+            "mean_std_hoop": 0.7423601048935509,
+            "rel_mean_std_hoop": 0.7953686830525801
+          }
+        },
+        "auroc_id_vs_ood": {
+          "mean_std_von_mises": 0.544,
+          "max_std_von_mises": 0.6216,
+          "rel_mean_std_von_mises": 0.7212,
+          "mean_std_hoop": 0.8248,
+          "rel_mean_std_hoop": 0.928
+        },
+        "ci": {
+          "n_resamples": 2000,
+          "confidence": 0.95,
+          "seed": 0,
+          "splits": {
+            "id": {
+              "rel_l2": {
+                "volume/displacement": [
+                  0.02453845813128199,
+                  0.03637863446500066
+                ],
+                "volume/von_mises": [
+                  0.051603641533381886,
+                  0.06490591528629683
+                ],
+                "surface/hoop_stress": [
+                  0.0640683360981884,
+                  0.096441357810009
+                ],
+                "surface/von_mises": [
+                  0.06404673598263745,
+                  0.09212731361992384
+                ]
+              },
+              "qoi": {
+                "max_von_mises_rel_error": [
+                  0.023394827460845282,
+                  0.04353370646526803
+                ],
+                "argmax_distance": [
+                  0.005213305785879678,
+                  0.11882651238747845
+                ],
+                "peak_hoop_rel_error": [
+                  0.02513583900233528,
+                  0.03790429886173814
+                ]
+              },
+              "spearman_by_error": {
+                "rel_l2_von_mises": {
+                  "mean_std_von_mises": [
+                    0.4369821410259945,
+                    0.7845024666545093
+                  ],
+                  "max_std_von_mises": [
+                    0.3213531020396468,
+                    0.7037618567019308
+                  ],
+                  "rel_mean_std_von_mises": [
+                    0.8074351945366229,
+                    0.9475058294831071
+                  ],
+                  "mean_std_hoop": [
+                    0.3854391372772371,
+                    0.7745431910228435
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.5990655423459917,
+                    0.8644963090450819
+                  ]
+                },
+                "rel_l2_hoop": {
+                  "mean_std_von_mises": [
+                    0.2584427901355248,
+                    0.6815255202326299
+                  ],
+                  "max_std_von_mises": [
+                    0.0932959354368071,
+                    0.5301281876743824
+                  ],
+                  "rel_mean_std_von_mises": [
+                    0.6519117151445016,
+                    0.8782700238981851
+                  ],
+                  "mean_std_hoop": [
+                    0.20660933456280878,
+                    0.6770016227878235
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.7076256437483998,
+                    0.9021944286932746
+                  ]
+                },
+                "peak_hoop_rel_error": {
+                  "mean_std_von_mises": [
+                    -0.19706427541566116,
+                    0.36364289854968157
+                  ],
+                  "max_std_von_mises": [
+                    -0.15954112577035248,
+                    0.39800563679860995
+                  ],
+                  "rel_mean_std_von_mises": [
+                    -0.08575929223012324,
+                    0.44975202566509115
+                  ],
+                  "mean_std_hoop": [
+                    -0.20253188945003314,
+                    0.367280226201791
+                  ],
+                  "rel_mean_std_hoop": [
+                    -0.10028422581475394,
+                    0.4506141231414636
+                  ]
+                }
+              },
+              "coverage": {
+                "surface/hoop_stress": [
+                  0.8576743184884612,
+                  0.9171840917028389
+                ],
+                "surface/von_mises": [
+                  0.8298083647864631,
+                  0.8850845932193672
+                ],
+                "volume/displacement": [
+                  0.9071957302089275,
+                  0.9580564627475247
+                ],
+                "volume/von_mises": [
+                  0.896875813191589,
+                  0.9233664491213852
+                ]
+              },
+              "coverage_calibrated": {
+                "surface/hoop_stress": [
+                  0.9428895777980117,
+                  0.9758743495407958
+                ],
+                "surface/von_mises": [
+                  0.9468753918818449,
+                  0.974156827611245
+                ],
+                "volume/displacement": [
+                  0.9235754787988437,
+                  0.9688703782670993
+                ],
+                "volume/von_mises": [
+                  0.94663522904005,
+                  0.9628784107169492
+                ]
+              }
+            },
+            "ood": {
+              "rel_l2": {
+                "volume/displacement": [
+                  0.042225049054726564,
+                  0.059053774483016915
+                ],
+                "volume/von_mises": [
+                  0.11836419959036544,
+                  0.13991983989730175
+                ],
+                "surface/hoop_stress": [
+                  0.28007223898822164,
+                  0.3325809905667742
+                ],
+                "surface/von_mises": [
+                  0.25859817088170345,
+                  0.3028758797466416
+                ]
+              },
+              "qoi": {
+                "max_von_mises_rel_error": [
+                  0.22100816815204172,
+                  0.29765918371016686
+                ],
+                "argmax_distance": [
+                  0.1304822978732433,
+                  0.2964531037865885
+                ],
+                "peak_hoop_rel_error": [
+                  0.23409761209691932,
+                  0.29649178747965965
+                ]
+              },
+              "spearman_by_error": {
+                "rel_l2_von_mises": {
+                  "mean_std_von_mises": [
+                    0.28523264215558153,
+                    0.5901678506508743
+                  ],
+                  "max_std_von_mises": [
+                    0.1567943221470494,
+                    0.5359633963076621
+                  ],
+                  "rel_mean_std_von_mises": [
+                    0.6829596085616616,
+                    0.8461188420834671
+                  ],
+                  "mean_std_hoop": [
+                    0.42387146448835117,
+                    0.6924407463747041
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.47754925276109716,
+                    0.7274863223590606
+                  ]
+                },
+                "rel_l2_hoop": {
+                  "mean_std_von_mises": [
+                    0.03420276576539234,
+                    0.4064285221343071
+                  ],
+                  "max_std_von_mises": [
+                    0.039310773859051566,
+                    0.43994071942493
+                  ],
+                  "rel_mean_std_von_mises": [
+                    0.38905743779092783,
+                    0.688109382665142
+                  ],
+                  "mean_std_hoop": [
+                    0.45235928960676325,
+                    0.7086630271854346
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.7933508271864212,
+                    0.8935352706893636
+                  ]
+                },
+                "peak_hoop_rel_error": {
+                  "mean_std_von_mises": [
+                    -0.021638527803668886,
+                    0.3627698631986382
+                  ],
+                  "max_std_von_mises": [
+                    0.06020521801438013,
+                    0.4424888671359914
+                  ],
+                  "rel_mean_std_von_mises": [
+                    0.353914864543457,
+                    0.6225811609479666
+                  ],
+                  "mean_std_hoop": [
+                    0.288126779794702,
+                    0.6020127675923812
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.5643888762901059,
+                    0.7718486739433732
+                  ]
+                }
+              },
+              "coverage": {
+                "surface/hoop_stress": [
+                  0.6214889547081327,
+                  0.6845229239898709
+                ],
+                "surface/von_mises": [
+                  0.6185018970218683,
+                  0.6752593210786964
+                ],
+                "volume/displacement": [
+                  0.8278877872567934,
+                  0.8872071911138459
+                ],
+                "volume/von_mises": [
+                  0.8054043336532525,
+                  0.8393684736182796
+                ]
+              },
+              "coverage_calibrated": {
+                "surface/hoop_stress": [
+                  0.8206903431441392,
+                  0.8652131289041749
+                ],
+                "surface/von_mises": [
+                  0.8332514440963994,
+                  0.874441291640668
+                ],
+                "volume/displacement": [
+                  0.8493989044782025,
+                  0.9051898356735671
+                ],
+                "volume/von_mises": [
+                  0.8789936597454077,
+                  0.9054365650867404
+                ]
+              }
+            }
+          },
+          "pooled": {
+            "spearman": {
+              "mean_std_von_mises": [
+                0.31480375950266265,
+                0.5604556532528527
+              ],
+              "max_std_von_mises": [
+                0.31129132953581856,
+                0.5676505961466556
+              ],
+              "rel_mean_std_von_mises": [
+                0.7415113221759316,
+                0.8587361433748621
+              ],
+              "mean_std_hoop": [
+                0.6668208543691886,
+                0.7969247375420404
+              ],
+              "rel_mean_std_hoop": [
+                0.724477863884925,
+                0.8502640752488213
+              ]
+            }
+          },
+          "auroc_id_vs_ood": {
+            "mean_std_von_mises": [
+              0.4442,
+              0.6354199999999999
+            ],
+            "max_std_von_mises": [
+              0.524385,
+              0.7128049999999999
+            ],
+            "rel_mean_std_von_mises": [
+              0.6357450000000001,
+              0.804205
+            ],
+            "mean_std_hoop": [
+              0.7481949999999999,
+              0.8940149999999999
+            ],
+            "rel_mean_std_hoop": [
+              0.8744,
+              0.9706049999999999
+            ]
+          }
+        },
+        "method": "finetune_k20",
+        "calibration": {
+          "split": "val",
+          "scale": {
+            "volume/displacement": 1.1010591938560703,
+            "volume/von_mises": 1.3299440378590963,
+            "surface/hoop_stress": 1.5582097326694242,
+            "surface/von_mises": 1.712158790143509
+          }
+        },
+        "spread_to_error": {
+          "id": {
+            "volume/von_mises": {
+              "ratio": 1.2092894500443572,
+              "ci": [
+                1.1338351800902617,
+                1.2960140420935344
+              ]
+            },
+            "surface/hoop_stress": {
+              "ratio": 1.1240185860646366,
+              "ci": [
+                0.9956226221259767,
+                1.2766647680226768
+              ]
+            }
+          },
+          "ood": {
+            "volume/von_mises": {
+              "ratio": 0.7863762623960588,
+              "ci": [
+                0.740752534373065,
+                0.8378289036032139
+              ]
+            },
+            "surface/hoop_stress": {
+              "ratio": 0.5627771110503248,
+              "ci": [
+                0.5234249078097504,
+                0.6067118726880639
+              ]
+            }
+          }
+        }
+      },
+      "40": {
+        "splits": {
+          "id": {
+            "n_samples": 50,
+            "rel_l2": {
+              "volume/displacement": {
+                "mean": 0.025947149819777623,
+                "median": 0.02131717253024365,
+                "min": 0.008328129849481159,
+                "max": 0.11769187913193724
+              },
+              "volume/von_mises": {
+                "mean": 0.05504785578267743,
+                "median": 0.04756527013021418,
+                "min": 0.024148453207005843,
+                "max": 0.11543169422705221
+              },
+              "surface/hoop_stress": {
+                "mean": 0.07692629481240074,
+                "median": 0.06360002746584628,
+                "min": 0.021643600918169463,
+                "max": 0.4010802088443573
+              },
+              "surface/von_mises": {
+                "mean": 0.07472617957441866,
+                "median": 0.06278324600112259,
+                "min": 0.020155772929430552,
+                "max": 0.3490474525727474
+              }
+            },
+            "qoi": {
+              "max_von_mises_rel_error": {
+                "mean": 0.03800785582772003,
+                "median": 0.024916558736134943,
+                "min": 0.0017195340309230883,
+                "max": 0.15837512696041112
+              },
+              "argmax_distance": {
+                "mean": 0.04924690387643019,
+                "median": 0.007396152075929014,
+                "min": 0.0,
+                "max": 1.7175663763993005
+              },
+              "peak_hoop_rel_error": {
+                "mean": 0.035419332859464095,
+                "median": 0.027056045711107937,
+                "min": 0.0004797206981035377,
+                "max": 0.14843288495185114
+              }
+            },
+            "uncertainty": {
+              "mean_std_von_mises": {
+                "mean": 0.06644042175508456,
+                "median": 0.05884195755548133,
+                "min": 0.02876316036696902,
+                "max": 0.12716180308355815
+              },
+              "max_std_von_mises": {
+                "mean": 0.5364544764966549,
+                "median": 0.4577414171214362,
+                "min": 0.17905952935943212,
+                "max": 1.5468952304601316
+              },
+              "rel_mean_std_von_mises": {
+                "mean": 0.04697604154046127,
+                "median": 0.04472315874863122,
+                "min": 0.02542784812574702,
+                "max": 0.08057684814040225
+              },
+              "mean_std_hoop": {
+                "mean": 0.16065556246536733,
+                "median": 0.1259996419596624,
+                "min": 0.06403457705117875,
+                "max": 0.6506867781583042
+              },
+              "rel_mean_std_hoop": {
+                "mean": 0.07861432470282773,
+                "median": 0.070718754403581,
+                "min": 0.03449873872093523,
+                "max": 0.30138621627505585
+              }
+            },
+            "spearman": {
+              "mean_std_von_mises": 0.6473469387755102,
+              "max_std_von_mises": 0.6175750300120048,
+              "rel_mean_std_von_mises": 0.8863865546218488,
+              "mean_std_hoop": 0.6752941176470588,
+              "rel_mean_std_hoop": 0.7878511404561824
+            },
+            "spearman_by_error": {
+              "rel_l2_von_mises": {
+                "mean_std_von_mises": 0.6473469387755102,
+                "max_std_von_mises": 0.6175750300120048,
+                "rel_mean_std_von_mises": 0.8863865546218488,
+                "mean_std_hoop": 0.6752941176470588,
+                "rel_mean_std_hoop": 0.7878511404561824
+              },
+              "rel_l2_hoop": {
+                "mean_std_von_mises": 0.5253781512605042,
+                "max_std_von_mises": 0.506266506602641,
+                "rel_mean_std_von_mises": 0.7611524609843937,
+                "mean_std_hoop": 0.5900120048019207,
+                "rel_mean_std_hoop": 0.8778391356542617
+              },
+              "peak_hoop_rel_error": {
+                "mean_std_von_mises": -0.05354141656662665,
+                "max_std_von_mises": -0.002352941176470588,
+                "rel_mean_std_von_mises": 0.127875150060024,
+                "mean_std_hoop": 0.08734693877551021,
+                "rel_mean_std_hoop": 0.24379351740696278
+              }
+            },
+            "coverage": {
+              "volume/displacement": 0.9258554294321928,
+              "volume/von_mises": 0.9116555214511259,
+              "surface/hoop_stress": 0.8680888664478666,
+              "surface/von_mises": 0.8350164099974754
+            },
+            "coverage_calibrated": {
+              "surface/hoop_stress": 0.9584700833122949,
+              "surface/von_mises": 0.9592274678111588,
+              "volume/displacement": 0.9546034677271954,
+              "volume/von_mises": 0.9556733453924355
+            },
+            "diagnostics": {}
+          },
+          "ood": {
+            "n_samples": 100,
+            "rel_l2": {
+              "volume/displacement": {
+                "mean": 0.04222074164988879,
+                "median": 0.032756292634670864,
+                "min": 0.009290405571725365,
+                "max": 0.2505893166523115
+              },
+              "volume/von_mises": {
+                "mean": 0.10430590795692077,
+                "median": 0.09306291935484733,
+                "min": 0.035832770329633536,
+                "max": 0.23122779889778053
+              },
+              "surface/hoop_stress": {
+                "mean": 0.21674415064131514,
+                "median": 0.18363486771644771,
+                "min": 0.056541495029778115,
+                "max": 0.5630053702199391
+              },
+              "surface/von_mises": {
+                "mean": 0.19980408161121724,
+                "median": 0.16881437707374278,
+                "min": 0.05521721251644269,
+                "max": 0.44280162985041277
+              }
+            },
+            "qoi": {
+              "max_von_mises_rel_error": {
+                "mean": 0.20978162928293098,
+                "median": 0.18044067479070136,
+                "min": 0.0006674829577897615,
+                "max": 0.5512035316677872
+              },
+              "argmax_distance": {
+                "mean": 0.12241857524700872,
+                "median": 0.007518799204596918,
+                "min": 0.0,
+                "max": 1.529578957685922
+              },
+              "peak_hoop_rel_error": {
+                "mean": 0.19354730052427402,
+                "median": 0.17262578162992714,
+                "min": 0.006848959378591926,
+                "max": 0.4441251386303083
+              }
+            },
+            "uncertainty": {
+              "mean_std_von_mises": {
+                "mean": 0.06838935234726638,
+                "median": 0.06584924947265382,
+                "min": 0.03286338813350618,
+                "max": 0.15674913269568702
+              },
+              "max_std_von_mises": {
+                "mean": 0.7332931481975469,
+                "median": 0.6877819889140234,
+                "min": 0.14619510085039972,
+                "max": 1.8122823057842985
+              },
+              "rel_mean_std_von_mises": {
+                "mean": 0.05577169309553623,
+                "median": 0.05376435082865828,
+                "min": 0.0312907925743347,
+                "max": 0.09553707631426668
+              },
+              "mean_std_hoop": {
+                "mean": 0.24288911082773892,
+                "median": 0.23145856595393305,
+                "min": 0.08642269264113371,
+                "max": 0.5552494794703327
+              },
+              "rel_mean_std_hoop": {
+                "mean": 0.16498442879310685,
+                "median": 0.13212857081255058,
+                "min": 0.06335161481857489,
+                "max": 0.5837340907756812
+              }
+            },
+            "spearman": {
+              "mean_std_von_mises": 0.4911611161116112,
+              "max_std_von_mises": 0.4628262826282628,
+              "rel_mean_std_von_mises": 0.8240384038403841,
+              "mean_std_hoop": 0.5112391239123912,
+              "rel_mean_std_hoop": 0.6148814881488149
+            },
+            "spearman_by_error": {
+              "rel_l2_von_mises": {
+                "mean_std_von_mises": 0.4911611161116112,
+                "max_std_von_mises": 0.4628262826282628,
+                "rel_mean_std_von_mises": 0.8240384038403841,
+                "mean_std_hoop": 0.5112391239123912,
+                "rel_mean_std_hoop": 0.6148814881488149
+              },
+              "rel_l2_hoop": {
+                "mean_std_von_mises": 0.2766036603660366,
+                "max_std_von_mises": 0.3346054605460546,
+                "rel_mean_std_von_mises": 0.6071287128712871,
+                "mean_std_hoop": 0.5126192619261927,
+                "rel_mean_std_hoop": 0.8183138313831383
+              },
+              "peak_hoop_rel_error": {
+                "mean_std_von_mises": 0.24806480648064808,
+                "max_std_von_mises": 0.43434743474347437,
+                "rel_mean_std_von_mises": 0.5361296129612961,
+                "mean_std_hoop": 0.4092889288928893,
+                "rel_mean_std_hoop": 0.6213981398139814
+              }
+            },
+            "coverage": {
+              "volume/displacement": 0.8608979737601242,
+              "volume/von_mises": 0.8498366942194607,
+              "surface/hoop_stress": 0.7413396814972911,
+              "surface/von_mises": 0.7292726974224265
+            },
+            "coverage_calibrated": {
+              "surface/hoop_stress": 0.9035462157281234,
+              "surface/von_mises": 0.9177474963060253,
+              "volume/displacement": 0.9076533548762898,
+              "volume/von_mises": 0.9137357150782204
+            },
+            "diagnostics": {}
+          }
+        },
+        "pooled": {
+          "n_samples": 150,
+          "spearman": {
+            "mean_std_von_mises": 0.49344593093026357,
+            "max_std_von_mises": 0.5960318236366061,
+            "rel_mean_std_von_mises": 0.8430116894084182,
+            "mean_std_hoop": 0.6931419174185519,
+            "rel_mean_std_hoop": 0.774233521489844
+          }
+        },
+        "auroc_id_vs_ood": {
+          "mean_std_von_mises": 0.5304,
+          "max_std_von_mises": 0.6986,
+          "rel_mean_std_von_mises": 0.6856,
+          "mean_std_hoop": 0.7934,
+          "rel_mean_std_hoop": 0.9006
+        },
+        "ci": {
+          "n_resamples": 2000,
+          "confidence": 0.95,
+          "seed": 0,
+          "splits": {
+            "id": {
+              "rel_l2": {
+                "volume/displacement": [
+                  0.02094808595414124,
+                  0.03157203065588237
+                ],
+                "volume/von_mises": [
+                  0.04845123394652758,
+                  0.06139993887319642
+                ],
+                "surface/hoop_stress": [
+                  0.06146465282556398,
+                  0.0963169138660607
+                ],
+                "surface/von_mises": [
+                  0.06108032655482108,
+                  0.0916116264451811
+                ]
+              },
+              "qoi": {
+                "max_von_mises_rel_error": [
+                  0.028171400465492658,
+                  0.048916159239431246
+                ],
+                "argmax_distance": [
+                  0.006143185523576663,
+                  0.12541953104099432
+                ],
+                "peak_hoop_rel_error": [
+                  0.028307627844511744,
+                  0.044046826832521625
+                ]
+              },
+              "spearman_by_error": {
+                "rel_l2_von_mises": {
+                  "mean_std_von_mises": [
+                    0.4177433214785817,
+                    0.7889604669940183
+                  ],
+                  "max_std_von_mises": [
+                    0.41390829464515033,
+                    0.7675531294358324
+                  ],
+                  "rel_mean_std_von_mises": [
+                    0.7806142686714553,
+                    0.9349300005339619
+                  ],
+                  "mean_std_hoop": [
+                    0.4764144497342715,
+                    0.8130874797694443
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.639700114845918,
+                    0.8704809408841737
+                  ]
+                },
+                "rel_l2_hoop": {
+                  "mean_std_von_mises": [
+                    0.28160871742881566,
+                    0.7049896729753561
+                  ],
+                  "max_std_von_mises": [
+                    0.2677863998754462,
+                    0.6826253956532675
+                  ],
+                  "rel_mean_std_von_mises": [
+                    0.6054157124905529,
+                    0.8502154961616544
+                  ],
+                  "mean_std_hoop": [
+                    0.3583775082947198,
+                    0.753843715507135
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.7758441558441559,
+                    0.9280631437880349
+                  ]
+                },
+                "peak_hoop_rel_error": {
+                  "mean_std_von_mises": [
+                    -0.3539712411181086,
+                    0.267140259053864
+                  ],
+                  "max_std_von_mises": [
+                    -0.28798529612850504,
+                    0.29861689331478847
+                  ],
+                  "rel_mean_std_von_mises": [
+                    -0.16525132585511162,
+                    0.4030419977116919
+                  ],
+                  "mean_std_hoop": [
+                    -0.22817409139270417,
+                    0.396626979931646
+                  ],
+                  "rel_mean_std_hoop": [
+                    -0.05026259031643499,
+                    0.5189045082086454
+                  ]
+                }
+              },
+              "coverage": {
+                "surface/hoop_stress": [
+                  0.8293098442823489,
+                  0.9025002081780259
+                ],
+                "surface/von_mises": [
+                  0.7986172658382188,
+                  0.8678901691573416
+                ],
+                "volume/displacement": [
+                  0.898615897036039,
+                  0.9473515657946607
+                ],
+                "volume/von_mises": [
+                  0.8989135818741972,
+                  0.9234134781862263
+                ]
+              },
+              "coverage_calibrated": {
+                "surface/hoop_stress": [
+                  0.9412294808440544,
+                  0.9741761686453616
+                ],
+                "surface/von_mises": [
+                  0.945544233449518,
+                  0.9711140326725404
+                ],
+                "volume/displacement": [
+                  0.9323850210680465,
+                  0.9716346491779196
+                ],
+                "volume/von_mises": [
+                  0.9475147762951088,
+                  0.9630542704515487
+                ]
+              }
+            },
+            "ood": {
+              "rel_l2": {
+                "volume/displacement": [
+                  0.03540963367410646,
+                  0.050136178441814054
+                ],
+                "volume/von_mises": [
+                  0.09545559450765634,
+                  0.11343694366447396
+                ],
+                "surface/hoop_stress": [
+                  0.1957151542064705,
+                  0.23702965866846315
+                ],
+                "surface/von_mises": [
+                  0.18172262127542296,
+                  0.21720404084892916
+                ]
+              },
+              "qoi": {
+                "max_von_mises_rel_error": [
+                  0.17693959024456046,
+                  0.24254196368297806
+                ],
+                "argmax_distance": [
+                  0.07072161262330308,
+                  0.1812624846246923
+                ],
+                "peak_hoop_rel_error": [
+                  0.16887266619565378,
+                  0.2170441650256896
+                ]
+              },
+              "spearman_by_error": {
+                "rel_l2_von_mises": {
+                  "mean_std_von_mises": [
+                    0.30210061769694424,
+                    0.6360476887733741
+                  ],
+                  "max_std_von_mises": [
+                    0.28541978759427766,
+                    0.6129806395103498
+                  ],
+                  "rel_mean_std_von_mises": [
+                    0.7351489320301765,
+                    0.885075381644852
+                  ],
+                  "mean_std_hoop": [
+                    0.3376079979106581,
+                    0.6487738992106131
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.4670326465355095,
+                    0.7328293180581915
+                  ]
+                },
+                "rel_l2_hoop": {
+                  "mean_std_von_mises": [
+                    0.08177214918376458,
+                    0.4538111171116069
+                  ],
+                  "max_std_von_mises": [
+                    0.12507755365318365,
+                    0.5086735561414047
+                  ],
+                  "rel_mean_std_von_mises": [
+                    0.46705470041910996,
+                    0.7246429314801581
+                  ],
+                  "mean_std_hoop": [
+                    0.35260036144224594,
+                    0.6496799528019331
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.7368897564472408,
+                    0.8690584689847197
+                  ]
+                },
+                "peak_hoop_rel_error": {
+                  "mean_std_von_mises": [
+                    0.04692808422847409,
+                    0.43168162264269616
+                  ],
+                  "max_std_von_mises": [
+                    0.2413626135443657,
+                    0.5909695165171784
+                  ],
+                  "rel_mean_std_von_mises": [
+                    0.38898888013968214,
+                    0.6618966365160591
+                  ],
+                  "mean_std_hoop": [
+                    0.23181489099389815,
+                    0.5554519454448515
+                  ],
+                  "rel_mean_std_hoop": [
+                    0.4772207230384501,
+                    0.7357606712792738
+                  ]
+                }
+              },
+              "coverage": {
+                "surface/hoop_stress": [
+                  0.7136754572112769,
+                  0.7692933521483254
+                ],
+                "surface/von_mises": [
+                  0.7044058597280456,
+                  0.7552064011598851
+                ],
+                "volume/displacement": [
+                  0.8294968769261865,
+                  0.8861329242013888
+                ],
+                "volume/von_mises": [
+                  0.8339648705451381,
+                  0.8643612013553097
+                ]
+              },
+              "coverage_calibrated": {
+                "surface/hoop_stress": [
+                  0.8865762255618276,
+                  0.920965197980812
+                ],
+                "surface/von_mises": [
+                  0.9034140616897622,
+                  0.9320327118417535
+                ],
+                "volume/displacement": [
+                  0.8815741931695521,
+                  0.9278810059874067
+                ],
+                "volume/von_mises": [
+                  0.901801185836978,
+                  0.9244397636245888
+                ]
+              }
+            }
+          },
+          "pooled": {
+            "spearman": {
+              "mean_std_von_mises": [
+                0.35517427513218636,
+                0.6043215682081392
+              ],
+              "max_std_von_mises": [
+                0.48075959877098035,
+                0.6864679135714367
+              ],
+              "rel_mean_std_von_mises": [
+                0.7859970352758486,
+                0.8815271805336968
+              ],
+              "mean_std_hoop": [
+                0.5942780641739053,
+                0.7683113229753045
+              ],
+              "rel_mean_std_hoop": [
+                0.6917187203620866,
+                0.8357855065650771
+              ]
+            }
+          },
+          "auroc_id_vs_ood": {
+            "mean_std_von_mises": [
+              0.43179,
+              0.6260149999999999
+            ],
+            "max_std_von_mises": [
+              0.6051949999999999,
+              0.7858
+            ],
+            "rel_mean_std_von_mises": [
+              0.5963900000000001,
+              0.7748
+            ],
+            "mean_std_hoop": [
+              0.709795,
+              0.8706
+            ],
+            "rel_mean_std_hoop": [
+              0.8359800000000001,
+              0.951405
+            ]
+          }
+        },
+        "method": "finetune_k40",
+        "calibration": {
+          "split": "val",
+          "scale": {
+            "volume/displacement": 1.2428316567002171,
+            "volume/von_mises": 1.3284398502567525,
+            "surface/hoop_stress": 1.6692436519619092,
+            "surface/von_mises": 1.8769282494725539
+          }
+        },
+        "spread_to_error": {
+          "id": {
+            "volume/von_mises": {
+              "ratio": 1.1811054907808922,
+              "ci": [
+                1.1038240374680282,
+                1.2691707456396968
+              ]
+            },
+            "surface/hoop_stress": {
+              "ratio": 1.0204880512389425,
+              "ci": [
+                0.8987087401865735,
+                1.1650396859617356
+              ]
+            }
+          },
+          "ood": {
+            "volume/von_mises": {
+              "ratio": 0.8753638704156242,
+              "ci": [
+                0.8245123158911586,
+                0.9358913672267689
+              ]
+            },
+            "surface/hoop_stress": {
+              "ratio": 0.6702548256688288,
+              "ci": [
+                0.6211860434715297,
+                0.7271268751892689
+              ]
+            }
+          }
+        }
+      }
+    }
   }
 }
