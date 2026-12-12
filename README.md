@@ -13,9 +13,38 @@ is out of distribution?
 ![Per-sample predicted uncertainty vs. actual error, ID vs. OOD](results/figures/key_uncertainty_vs_error.png)
 
 *Key figure: per-sample predicted uncertainty (mean nodal std of von Mises) vs. actual
-relative L2 error of von Mises, for the in-distribution test set (circular holes) and the
-held-out elliptical-hole family (OOD). Left: 5-member AB-UPT deep ensemble; middle: single
-AB-UPT with a Gaussian-NLL head (baseline); right: 5-member Transolver ensemble (baseline).*
+relative L2 error of von Mises. Blue: in-distribution test set (circular holes); orange:
+the held-out elliptical-hole family (OOD). Panels: the 5-member AB-UPT deep ensemble (main
+method), a single AB-UPT with a Gaussian-NLL head and a 5-member Transolver ensemble
+(baselines), and the AB-UPT ensemble with FE-derived stresses (experiment).*
+
+## Findings in brief
+
+Qualitative summary. Every number is in the generated [Results](#results), with
+bootstrap confidence intervals.
+
+* **AB-UPT transfers to 2D structural mechanics in distribution.** The ensemble mean
+  reproduces displacement, von Mises and the hole hoop stress closely, including the peak
+  stress and its location. In distribution it is clearly more accurate than a Transolver
+  with a matched parameter count (out of distribution the two are closer).
+* **Elliptical holes are a hard shift.** Out-of-distribution errors are several times
+  larger, worst for the stress concentration at the ellipse tips.
+* **The ensemble partly knows when it is wrong.** Its uncertainty ranks per-sample errors
+  and separates OOD from ID samples. Normalising it by the predicted stress level
+  improves both, and a score that looks only at the hole boundary separates ID from OOD
+  almost perfectly. Neither baseline (a single Gaussian-NLL model, a Transolver
+  ensemble) separates ID from OOD with its plate-wide scores, and both fall well short
+  with the hole score.
+* **…but it is overconfident where it matters.** Its intervals cover too little on OOD
+  samples, most of all at the hole. Recalibrating on in-distribution data fixes the ID
+  coverage but not the OOD coverage.
+* **Physics-based alternatives did not help here.** Label-free FE residuals (ℓ2 and energy
+  norm) don't predict the stress error under the shift, and deriving the stresses from
+  the predicted displacement through the FE operators costs accuracy. Both results trace
+  back to the same architectural cause; see
+  [further experiments](docs/further_experiments.md).
+* **On small 2D meshes the surrogate barely beats the solver.** The speed-up matters for
+  3D, fine-mesh or nonlinear problems, not for this test case.
 
 ## What is in this repository
 
@@ -25,14 +54,21 @@ AB-UPT with a Gaussian-NLL head (baseline); right: 5-member Transolver ensemble 
 | Surrogate | AB-UPT from [Noether](https://github.com/Emmi-AI/noether), configured for 2D elasticity (geometry, surface and volume branches; traction as global conditioning) | [`docs/adaptation_plan.md`](docs/adaptation_plan.md), [`configs/noether/`](configs/noether/), [`model.py`](src/elasticity_abupt/model.py) |
 | UQ | 5-seed deep ensemble (main method) vs. a single AB-UPT with a heteroscedastic Gaussian-NLL head (baseline, after Noether's UQ recipe) | [`ensemble.py`](src/elasticity_abupt/ensemble.py), [`nll.py`](src/elasticity_abupt/nll.py) |
 | Baseline surrogate | Transolver from Noether (`AeroTransolver`, comparable parameter count, same data and splits), also as a 5-seed ensemble | [`configs/noether/transolver_elasticity.yaml`](configs/noether/transolver_elasticity.yaml), [`train.py`](src/elasticity_abupt/train.py) |
-| Physics residual | label-free error indicator ‖K û − f‖ / ‖f‖ from each sample's stored FE system, prediction mapped into the P2 space by dolfinx interpolation | [`system.py`](src/elasticity_abupt/system.py) |
-| Evaluation | method-agnostic accuracy, QoI and uncertainty-quality metrics; figures; tables | [`evaluate.py`](src/elasticity_abupt/evaluate.py), [`metrics.py`](src/elasticity_abupt/metrics.py) |
+| Evaluation | method-agnostic accuracy, QoI and uncertainty-quality metrics, bootstrap confidence intervals, recalibration; figures; tables | [`evaluate.py`](src/elasticity_abupt/evaluate.py), [`metrics.py`](src/elasticity_abupt/metrics.py), [`bootstrap.py`](src/elasticity_abupt/bootstrap.py), [`calibration.py`](src/elasticity_abupt/calibration.py) |
+| Further experiments | label-free FE residuals (ℓ2, AMG energy norm), AB-UPT with FE-derived stresses, inference cost | [`docs/further_experiments.md`](docs/further_experiments.md) |
 | Orchestration | everything is a Snakemake rule; all parameters in [`config/config.yaml`](config/config.yaml) | [`workflow/`](workflow/) |
 
-Interfaces between stages (HDF5 layouts, splits, prediction files) are specified in
-[`docs/contracts.md`](docs/contracts.md).
+Documentation:
+* [`docs/design_decisions.md`](docs/design_decisions.md): every major choice, with the
+  alternatives and the reason.
+* [`docs/development_history.md`](docs/development_history.md): how the project was built,
+  phase by phase, including the problems found and how they were fixed.
+* [`docs/adaptation_plan.md`](docs/adaptation_plan.md): how the problem maps onto AB-UPT
+  and Noether.
+* [`docs/contracts.md`](docs/contracts.md): interfaces between stages (HDF5 layouts, splits,
+  prediction files).
 
-### Problem
+## Problem
 
 * 2D linear elastic **plane stress**, plate 2 x 1 (nondimensional), E = 1, ν = 0.3,
   quadratic (P2) elements on curved 6-node triangles; nodal stresses by global L2
@@ -54,24 +90,21 @@ Interfaces between stages (HDF5 layouts, splits, prediction files) are specified
   uniform stress for a plate without a hole. The measured values are written to
   `data/{run}/validation.json`.
 
-### Surrogate and uncertainty
+
+## Method
+
+### Surrogate
 
 * **Branches**: geometry branch = boundary points with boundary-type one-hot and outward
   normal; *surface* branch = hole-boundary nodes → hoop stress and von Mises; *volume*
   branch = all nodes → displacement and von Mises. Applied traction enters through
   Noether's global conditioning. Random anchor subsets during training; at inference every
   node is queried against a fixed anchor set, so meshes of any size are handled.
+
+### Uncertainty
+
 * **Deep ensemble** (main): 5 members that differ only in their seed; predictive mean and
   std per node.
-* **Gaussian-NLL head** (baseline): one AB-UPT of the same size with a log-variance output
-  per field, trained with β-NLL; std from the aleatoric variance plus the spread over
-  K anchor subsets (law of total variance). Noether's `recipes/uncertainty_quantification`
-  is only on Noether's development branch and does not accept our conditioning input, so
-  this is our own implementation of the same approach on top of the released Noether.
-* **Transolver ensemble** (baseline surrogate): Noether's `AeroTransolver` with a
-  parameter count comparable to the AB-UPT, trained on the same data and splits with the
-  same seeds. Transolver has no global-conditioning input, so the normalised traction is
-  broadcast to every point as an extra feature (along with boundary type and normal).
 * **Per-sample uncertainty scores**: mean nodal std of von Mises (primary), max nodal std,
   and a load-normalised score (mean std / mean predicted von Mises). All are label-free.
   Two *local* scores use only the hole boundary, where the stress concentration sits:
@@ -85,92 +118,23 @@ Interfaces between stages (HDF5 layouts, splits, prediction files) are specified
 * **Confidence intervals**: 95 % percentile bootstrap over the evaluation samples (ID and
   OOD resampled independently, fixed seed) for every summary in `metrics.json`. They show
   how much the numbers depend on which test samples were drawn, not on retraining.
-* **Physics residual** (label-free, no ensemble needed): for every sample the assembled
-  P2 stiffness matrix K (Dirichlet rows applied) and load vector f are stored; the
-  predicted mean displacement is mapped into the FE space with dolfinx interpolation and
-  scored by ‖K û − f‖ / ‖f‖. The FE solution itself gives a residual at round-off level.
-* **Energy-norm residual**: for any û in the FE space, rᵀK⁻¹r with r = f − K û is exactly
-  the squared energy-norm error w.r.t. the FE solution. We estimate it label-free as
-  rᵀBr with B = one algebraic-multigrid V-cycle (PETSc GAMG, rigid-body near-null space),
-  and compute the exact value with a sparse LU only as a reference (it uses the FE
-  solution, so it is the ceiling of any energy-norm indicator, not a deployable score).
-* **AB-UPT + FE stresses** (experiment, in the spirit of NNDFEM, Wang et al. 2024): the
-  network's displacement is the only predicted field; stresses come from it through the
-  FE discretisation in a differentiable PyTorch layer (Dirichlet dofs set to zero,
-  `σ = M⁻¹ C û` with the solver's own L2-projection operators M, C assembled per geometry
-  by dolfinx, a Jacobi-CG solve whose backward pass is the same solve). Training uses the
-  same per-field loss on all nodes, so stresses and displacement are consistent by
-  construction. Each of the 5 members is fine-tuned from the plain member of the same
-  seed: an all-node float32 epoch costs ~15x a plain one, so training from scratch did
-  not fit the time budget (see *Limitations*).
-* **Inference cost**: median time per sample of the FE solve (meshing, assembly, solve,
-  stress projection; single-threaded CPU) vs every surrogate pipeline (GPU forward passes
-  of all members, plus meshing, operator assembly and the FE layer for the FE-stress
-  variant).
 
-## Pipeline
+### Baselines
 
-```mermaid
-flowchart LR
-    cfg[config/config.yaml] --> val
-    subgraph data [FE data: FEniCSx + gmsh]
-        val[validate_fe<br/>Kirsch, convergence, uniform stress] --> gen[generate_sample<br/>A, B, C families]
-        gen --> splits[make_splits<br/>ID 80/10/10, OOD = C]
-        gen --> sys[assemble_system<br/>K, f per sample]
-        gen --> sop[assemble_stress_operator<br/>M, C per sample]
-    end
-    subgraph surrogate [AB-UPT with Noether]
-        export[export<br/>Noether dataset + train-only norm stats]
-        export --> train[train_member x 5 seeds]
-        train --> pred[predict_member<br/>all nodes]
-        export --> tnll[train_nll]
-        tnll --> pnll[predict_nll<br/>K anchor passes]
-        export --> ttr[train_transolver x 5 seeds]
-        ttr --> ptr[predict_transolver]
-        train --> tfe[train_fe_stress x 5 seeds<br/>fine-tune, FE stress layer]
-        tfe --> pfe[predict_fe_stress]
-    end
-    subgraph uq [Evaluation]
-        agg[aggregate_ensemble<br/>mean, std]
-        res[physics_residual<br/>K û - f]
-        bench[benchmark<br/>inference cost vs FE]
-        ev[evaluate<br/>metrics.json, figures]
-    end
-    gen --> export
-    splits --> export
-    pred --> agg --> ev
-    ptr --> agg
-    pfe --> agg
-    sop --> tfe
-    sop --> pfe
-    agg --> bench --> ev
-    pnll --> ev
-    sys --> res
-    agg --> res --> ev
-    pnll --> res
-    ev --> promote[promote_results] --> readme[update_readme]
-```
+* **Gaussian-NLL head**: one AB-UPT of the same size with a log-variance output
+  per field, trained with β-NLL; std from the aleatoric variance plus the spread over
+  K anchor subsets (law of total variance). Noether's `recipes/uncertainty_quantification`
+  is only on Noether's development branch and does not accept our conditioning input, so
+  this is our own implementation of the same approach on top of the released Noether.
+* **Transolver ensemble** (baseline surrogate): Noether's `AeroTransolver` with a
+  parameter count comparable to the AB-UPT, trained on the same data and splits with the
+  same seeds. Transolver has no global-conditioning input, so the normalised traction is
+  broadcast to every point as an extra feature (along with boundary type and normal).
 
-## Reproduce
-
-```bash
-mamba env create -f environment.yml   # FEniCSx/gmsh/MPI (conda-forge) + Noether/PyTorch (pip)
-conda activate abupt-uq
-
-snakemake --cores 8 --resources gpu=1                         # full pipeline
-snakemake promote_results update_readme --cores 1             # copy results/full -> results/, refresh README
-
-snakemake --cores 4 --configfile config/smoke.yaml            # CPU smoke run (what CI runs)
-pytest                                                        # unit + FE validation tests
-```
-
-Notes: put Snakemake targets *before* `--configfile` (it takes several values). Training
-uses bf16 mixed precision on GPU, except the FE-stress fine-tuning (float32 with TF32
-matmuls: its loss differentiates the predicted displacement); inference runs in float32.
-The full pipeline takes several hours on a laptop GPU, most of it the FE-stress
-fine-tuning (~40 min per member). Keep the machine awake (e.g. `systemd-inhibit`). All seeds
-are fixed; FE data are bit-reproducible (BLAS pinned to one thread), GPU training is
-reproducible up to floating-point non-determinism of the CUDA kernels.
+The FE-residual indicators, the AB-UPT variant with FE-derived stresses and the
+inference-cost benchmark are described in
+[`docs/further_experiments.md`](docs/further_experiments.md). Their numbers are part of the
+generated tables below.
 
 ## Results
 
@@ -289,28 +253,19 @@ Run `full`, ensemble seeds [0, 1, 2, 3, 4], ID split `test`, OOD split `ood`. No
 
 ![Load-normalised uncertainty vs. error](results/figures/key_uncertainty_vs_error_normalised.png)
 
+*The key figure with the load-normalised score (mean std / mean predicted von Mises) on
+the x-axis.*
+
 ![ID and OOD example: true field, ensemble mean, absolute error, ensemble std](results/figures/examples_id_ood.png)
 
-![FE-stress ensemble: ID and OOD example](results/figures/examples_id_ood_fe_stress_ensemble.png)
-
-*AB-UPT + FE stresses (ensemble), same samples: stresses derived from the predicted
-displacement through the FE operators.*
-
-![Ensemble std vs. physics residual as predictors of the error](results/figures/residual_vs_std.png)
-
-*Label-free error predictors for the AB-UPT ensemble: ensemble std, load-normalised
-std, and the FE residual of the ensemble-mean displacement in the ℓ2 and in the
-(AMG-estimated) energy norm.*
-
-![Energy-norm estimator check and ceiling](results/figures/energy_norm_check.png)
-
-*Left: AMG estimate vs exact energy-norm error (dashed: y = x). Right: the exact
-energy-norm error itself vs the von Mises error, i.e. the best any energy-norm indicator
-could do.*
+*One ID and one OOD example for the deep ensemble: true von Mises field, ensemble mean,
+absolute error and ensemble std.*
 
 ### Reading the results
 
-Qualitative reading of the tables and figures above; every number is in the tables.
+Qualitative reading of the tables and figures above; every number is in the tables. The
+reading of the further experiments (residuals, FE-derived stresses) is in
+[`docs/further_experiments.md`](docs/further_experiments.md).
 
 * **Transfer to structural mechanics works in distribution.** On the ID test set the
   ensemble mean reproduces displacement, von Mises and the hole hoop stress closely,
@@ -338,22 +293,6 @@ Qualitative reading of the tables and figures above; every number is in the tabl
   AB-UPT ensemble; its ID/OOD gap is small mainly because its ID error is large. Its
   ensemble spread ranks errors less well, under-covers already in distribution, and does
   not separate OOD from ID.
-* **The physics residual is not a useful error indicator here, in either norm.**
-  ‖K û − f‖ / ‖f‖ is far above one for every method although the displacement errors are
-  15 % or less: K amplifies small-scale roughness of the predicted field. The energy norm
-  is the principled fix, and the AMG estimate reproduces the exact energy-norm error
-  closely (stable effectivity, near-perfect rank correlation) at a fraction of a solve.
-  But the exact energy-norm error *itself* does not predict the von Mises error on OOD
-  samples and does not separate OOD from ID. The reason is architectural: the surrogate
-  is trained on nodal displacement values, and von Mises comes from a separate output
-  head, not from ∇û. The energy norm measures the element-scale roughness of the
-  displacement head, which is unrelated to the error of the stress head under a geometry
-  shift. Output precision is not the cause: the members are trained in bf16 but predict
-  in float32, and the energy-norm table shows that rounding even the *exact* FE solution
-  to bf16 (the "bf16 floor") stays well below the models' energy-norm errors. Making the
-  residual meaningful requires stresses derived from û through the FE operators (next
-  bullet). The ensemble std, in particular its load-normalised version, is the better
-  label-free signal in this setting.
 * **Many differences are within the sampling noise, the main ones are not.** The
   bootstrap intervals of the ID rank correlations are wide (50 test samples), and the
   plain and FE-stress ensembles overlap on almost every rank correlation and AUROC (the
@@ -373,19 +312,6 @@ Qualitative reading of the tables and figures above; every number is in the tabl
   two-hole ID plates, so it is not a hole-count artefact. Caveat: this OOD shift changes
   only the hole, so a hole score is the natural detector for it; a shift elsewhere
   (loads, outer boundary) would need its own local score. Neither baseline gets close.
-* **Deriving the stresses through the FE operators does not pay off here.** The
-  fine-tuned FE-stress ensemble is less accurate than the plain ensemble on every ID
-  metric, including displacement, and OOD it is mixed: slightly better on hoop stress and
-  on the value of the von Mises maximum, worse on the rest. The first fine-tuning epochs
-  show why: the stresses obtained from the plain members' displacement are far off, so
-  the nodally accurate displacement has inaccurate gradients, and the network has to
-  trade nodal displacement accuracy for consistent gradients. Its exact energy-norm error is
-  lower than that of the plain ensemble, and that error (and its AMG estimate) now ranks
-  the von Mises error somewhat on OOD samples. But it still does not separate OOD from
-  ID, and its displacement intervals under-cover badly. Error is largest, and the ensemble
-  std concentrates, along the clamped edge, where the masked Dirichlet dofs meet the
-  network's displacement. The load-normalised ensemble std remains the best label-free
-  signal.
 * **The speed-up is small and the FE-stress pipeline gives it away.** On ~5k-node 2D
   meshes a single-threaded FE solve is already fast, so the plain AB-UPT ensemble (five
   forward passes over all nodes) is only modestly faster than the solver, and the
@@ -442,6 +368,9 @@ Qualitative reading of the tables and figures above; every number is in the tabl
 
 ## Roadmap
 
+* **Few-shot fine-tuning to the OOD family** (next): fine-tune the ensemble on a few
+  elliptical-hole samples and test whether its uncertainty shrinks in step with its error
+  or the members collapse onto one answer.
 * **Multi-fidelity training**: coarse and fine meshes of the same geometry in one dataset.
 * **Scaling study**: model size x data size, to separate under-fitting from genuine OOD error.
 * **Multi-GPU runs** with Noether's distributed/SLURM launchers for larger ensembles.
@@ -449,12 +378,81 @@ Qualitative reading of the tables and figures above; every number is in the tabl
 * **Physics-informed training**: use the FE residual (here only an a-posteriori
   indicator) as a training loss or PINO-style model-discrepancy term.
 
+## Pipeline
+
+```mermaid
+flowchart LR
+    cfg[config/config.yaml] --> val
+    subgraph data [FE data: FEniCSx + gmsh]
+        val[validate_fe<br/>Kirsch, convergence, uniform stress] --> gen[generate_sample<br/>A, B, C families]
+        gen --> splits[make_splits<br/>ID 80/10/10, OOD = C]
+        gen --> sys[assemble_system<br/>K, f per sample]
+        gen --> sop[assemble_stress_operator<br/>M, C per sample]
+    end
+    subgraph surrogate [AB-UPT with Noether]
+        export[export<br/>Noether dataset + train-only norm stats]
+        export --> train[train_member x 5 seeds]
+        train --> pred[predict_member<br/>all nodes]
+        export --> tnll[train_nll]
+        tnll --> pnll[predict_nll<br/>K anchor passes]
+        export --> ttr[train_transolver x 5 seeds]
+        ttr --> ptr[predict_transolver]
+        train --> tfe[train_fe_stress x 5 seeds<br/>fine-tune, FE stress layer]
+        tfe --> pfe[predict_fe_stress]
+    end
+    subgraph uq [Evaluation]
+        agg[aggregate_ensemble<br/>mean, std]
+        res[physics_residual<br/>K û - f]
+        bench[benchmark<br/>inference cost vs FE]
+        ev[evaluate<br/>metrics.json, figures]
+    end
+    gen --> export
+    splits --> export
+    pred --> agg --> ev
+    ptr --> agg
+    pfe --> agg
+    sop --> tfe
+    sop --> pfe
+    agg --> bench --> ev
+    pnll --> ev
+    sys --> res
+    agg --> res --> ev
+    pnll --> res
+    ev --> promote[promote_results] --> readme[update_readme]
+```
+
+## Reproduce
+
+```bash
+mamba env create -f environment.yml   # FEniCSx/gmsh/MPI (conda-forge) + Noether/PyTorch (pip)
+conda activate abupt-uq
+
+snakemake --cores 8 --resources gpu=1                         # full pipeline
+snakemake --cores 1 --rerun-triggers mtime -- promote_results update_readme   # copy results/full -> results/, refresh README
+
+snakemake --cores 4 --configfile config/smoke.yaml            # CPU smoke run (what CI runs)
+pytest                                                        # unit + FE validation tests
+```
+
+Notes: put Snakemake targets *before* `--configfile` (it takes several values), or after
+`--`. On an existing run, always pass `--rerun-triggers mtime`: by default Snakemake also
+reruns jobs whose parameters changed since they ran, which can retrain members, and GPU
+training is not bit-reproducible. Dry-run (`-n`) first. Training
+uses bf16 mixed precision on GPU, except the FE-stress fine-tuning (float32 with TF32
+matmuls: its loss differentiates the predicted displacement); inference runs in float32.
+The full pipeline takes several hours on a laptop GPU, most of it the FE-stress
+fine-tuning (~40 min per member). Keep the machine awake (e.g. `systemd-inhibit`). All seeds
+are fixed; FE data are bit-reproducible (BLAS pinned to one thread), GPU training is
+reproducible up to floating-point non-determinism of the CUDA kernels.
+
 ## Development
 
-* Branches `feat/*`, `fix/*`, `docs/*`, `results/*` merged into `main` with `--no-ff`.
+* Branches `feat/*`, `fix/*`, `docs/*`, `results/*` merged into `main` with `--no-ff`;
+  results reach `results/` only through `snakemake promote_results`, on their own branch.
 * `pre-commit` (ruff lint + format, snakefmt, file hygiene) and GitHub Actions
   ([`ci.yml`](.github/workflows/ci.yml)): pre-commit, pytest, README/results consistency,
   smoke pipeline on CPU.
+* How the work was organised, and its history: [`docs/development_history.md`](docs/development_history.md).
 
 ## Credits, citation and license
 
