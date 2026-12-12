@@ -112,7 +112,41 @@ choices are in `docs/design_decisions.md`.
   its baselines. The physics-based experiments moved to `docs/further_experiments.md`.
   Added this history and `docs/design_decisions.md`.
 
+## Few-shot fine-tuning to the OOD family (12 Dec)
+
+- Question: how many new elliptical-hole simulations does the A+B ensemble need, and does
+  its spread shrink in step with its error or do the members collapse (D19)?
+- Design agreed with the owner before implementation: new pool of 50 C samples
+  (C0100–C0149, 40 fine-tune / 10 selection), nested shots k ∈ {5, 10, 20, 40}, replay of
+  the A+B training split, OOD test set and all existing data files untouched.
+- **Schedule sweep** (seed 0, k = 5 and k = 40, 30 epochs, best `ft_val` loss; the OOD
+  test set was not looked at). For reference, the plain member scores about 0.81 on `ft_val`
+  (2 epochs at lr 1e-6).
+
+  | peak lr | C fraction | best `ft_val` loss, k = 5 | k = 40 |
+  |---|---|---|---|
+  | 3e-5 | 0.5 | 0.638 | 0.389 |
+  | 1e-4 | 0.5 | 0.620 | 0.349 |
+  | 1e-4 | 0.25 | 0.641 | 0.377 |
+  | 3e-4 | 0.5 | 0.595 | 0.322 |
+  | 5e-4 | 0.5 | 0.540 | 0.325 |
+
+  Half of every epoch from family C beat a quarter. lr 3e-4 and 5e-4 are tied within the
+  noise of a 10-sample validation set (k = 40 favours 3e-4; the k = 5 minimum at 5e-4 sits
+  at one early epoch of a curve that swings by about ±0.04); 3e-4 was taken as the smaller
+  step, since 5e-4 is the from-scratch peak and the edge of the range. With k = 5 the
+  validation loss bottoms out within the first few epochs, with k = 40 after about 20, so
+  30 epochs with best-checkpoint selection cover both. One fine-tune takes about 3 min on
+  the laptop GPU.
+- **Snakemake pitfall:** with `--rerun-triggers mtime`, adding a *new* input to an
+  existing up-to-date job (`evaluate` now reads `finetune.json`) does not make it rerun.
+  The fine-tuning targets are built explicitly and `evaluate` is then forced with
+  `--forcerun evaluate` (which reruns only it and the results table).
+- **Full run:** 20 fine-tunes plus predictions in about 1 h 20 min, with no existing
+  member retrained. The expected failure mode (members collapsing onto one answer as
+  they see the same few C samples) did not show up: the OOD spread-to-error ratio rises
+  with k. The results and their reading are in the README.
+
 ## What's next
 
-Few-shot fine-tuning to the OOD family (does the ensemble's uncertainty shrink in step with
-its error?), then the roadmap in the README: multi-fidelity training, a scaling study, 3D.
+The roadmap in the README: multi-fidelity training, a scaling study, 3D.
