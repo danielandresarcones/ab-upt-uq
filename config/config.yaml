@@ -137,9 +137,11 @@ finetune:
   pool_size: 50
   n_val: 10
   shots: [5, 10, 20, 40]
+  # Schedule chosen by a sweep on seed 0, k = 5 and 40, ft_val loss only
+  # (docs/development_history.md): lr {3e-5, 1e-4, 3e-4, 5e-4}, c_fraction {0.25, 0.5}.
   c_fraction: 0.5               # share of family-C samples per epoch (oversampling)
   max_epochs: 30
-  lr: 1.0e-4                    # peak lr (training.lr / 5), same warm-up + cosine schedule
+  lr: 3.0e-4                    # peak lr, same warm-up + cosine schedule as the members
   eval_every_n_epochs: 2        # ft_val loss + best-checkpoint selection
 
 # --- inference-cost comparison (elasticity_abupt.benchmark) ---------------------------
