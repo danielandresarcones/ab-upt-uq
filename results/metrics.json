@@ -35,7 +35,12 @@
     "energy_error_exact": "sqrt(r^T K^-1 r / f^T K^-1 f) = ||u_h - u_hat||_K / ||u_h||_K, exact relative energy-norm error w.r.t. the FE solution (sparse LU). REFERENCE, not label-free: the ceiling of any energy-norm error indicator",
     "energy_effectivity": "energy_residual_amg / energy_error_exact per sample",
     "energy_floor_bf16": "energy_error_exact of the FE solution itself after a bfloat16 round trip of its normalised nodal values: the floor a perfect model with bf16 outputs would show",
+    "mean_std_hoop": "mean over hole-boundary nodes of the predicted hoop-stress std (local)",
+    "rel_mean_std_hoop": "mean over hole-boundary nodes of the predicted hoop-stress std divided by the mean of |predicted mean hoop stress| there (label-free, load-normalised, local)",
     "spearman": "Spearman rho(uncertainty score, rel_l2 of volume von Mises) across samples",
+    "spearman_by_error": "Spearman rho(uncertainty score, error) for each error in rel_l2_von_mises (= spearman), rel_l2_hoop, peak_hoop_rel_error",
+    "coverage_calibrated": "coverage after scaling each field's std by calibration.scale, fitted on the calibration split (split-conformal quantile of |true - mean| / std over its nodes, target = nominal Gaussian coverage)",
+    "ci": "percentile bootstrap interval [low, high] over the evaluation samples (ID and OOD resampled independently); covers test-sample variability, not retraining",
     "coverage": "fraction of nodal values (all nodes, components, samples of a split) with |true - mean| <= k * std",
     "auroc": "AUROC of the uncertainty score, OOD = positive, ID test = negative"
   },
@@ -46,108 +51,160 @@
           "n_samples": 50,
           "rel_l2": {
             "volume/displacement": {
-              "mean": 0.02511225535118114,
-              "median": 0.019582171253776842,
-              "min": 0.006184597444600274,
-              "max": 0.09489985188749116
+              "mean": 0.02511484530099381,
+              "median": 0.019577452318003417,
+              "min": 0.006119961122669032,
+              "max": 0.10076736307699147
             },
             "volume/von_mises": {
-              "mean": 0.0520246497947274,
-              "median": 0.044100213332965946,
-              "min": 0.02364818993704454,
-              "max": 0.1103846496935504
+              "mean": 0.052111333482428766,
+              "median": 0.04529376399542194,
+              "min": 0.023136168600831834,
+              "max": 0.10991118411964483
             },
             "surface/hoop_stress": {
-              "mean": 0.06806966110118154,
-              "median": 0.04329046571667905,
-              "min": 0.013511672322286993,
-              "max": 0.34786157159686704
+              "mean": 0.06717083047198537,
+              "median": 0.04315832904467155,
+              "min": 0.013249728435927453,
+              "max": 0.3205588254323885
             },
             "surface/von_mises": {
-              "mean": 0.06428684275008033,
-              "median": 0.04610923666848561,
-              "min": 0.015492262322628535,
-              "max": 0.28073784095733356
+              "mean": 0.06400933538250224,
+              "median": 0.04594770487866266,
+              "min": 0.015704590952544905,
+              "max": 0.2766424248290753
             }
           },
           "qoi": {
             "max_von_mises_rel_error": {
-              "mean": 0.031141738249197064,
-              "median": 0.019008420200263297,
-              "min": 0.0034238777208234652,
-              "max": 0.1534018897882514
+              "mean": 0.030025667692034425,
+              "median": 0.021827804297487718,
+              "min": 0.00016689052876182542,
+              "max": 0.15117893504737512
             },
             "argmax_distance": {
-              "mean": 0.044853696435659375,
-              "median": 0.007364675839162846,
+              "mean": 0.04470732644245449,
+              "median": 0.003682202022010135,
               "min": 0.0,
               "max": 1.7175663763993005
             },
             "peak_hoop_rel_error": {
-              "mean": 0.025128197415037648,
-              "median": 0.018446784285450085,
-              "min": 6.837135867468187e-06,
-              "max": 0.10322987870491601
+              "mean": 0.025630622463323375,
+              "median": 0.02124192445408101,
+              "min": 3.8337073769689e-05,
+              "max": 0.09230186435853747
             }
           },
           "uncertainty": {
             "mean_std_von_mises": {
-              "mean": 0.058581749557869524,
-              "median": 0.051397737799805145,
-              "min": 0.02250163903349775,
-              "max": 0.12290424202469374
+              "mean": 0.05852546693565337,
+              "median": 0.05120065744442717,
+              "min": 0.02166151638544557,
+              "max": 0.12117216282294396
             },
             "max_std_von_mises": {
-              "mean": 0.39721201987655674,
-              "median": 0.3276668793647255,
-              "min": 0.16042143151045116,
-              "max": 1.1431548679411578
+              "mean": 0.4143418228686768,
+              "median": 0.3236230492142266,
+              "min": 0.1653010762915174,
+              "max": 1.316939559962995
             },
             "rel_mean_std_von_mises": {
-              "mean": 0.04127008014044557,
-              "median": 0.03906864270587927,
-              "min": 0.02164667050514847,
-              "max": 0.07449046667654044
+              "mean": 0.04121481051013328,
+              "median": 0.039529448139518586,
+              "min": 0.02202508425840899,
+              "max": 0.0760761782941157
+            },
+            "mean_std_hoop": {
+              "mean": 0.1206878257173409,
+              "median": 0.09061358706039573,
+              "min": 0.02802026867211587,
+              "max": 0.6384034197800713
+            },
+            "rel_mean_std_hoop": {
+              "mean": 0.05948119383248942,
+              "median": 0.0455907526231793,
+              "min": 0.021530277846148683,
+              "max": 0.2975402869121921
             },
             "energy_error_exact": {
-              "mean": 0.744267731425153,
-              "median": 0.715025370294167,
-              "min": 0.35632851878929317,
-              "max": 1.56691217006088
+              "mean": 0.7382960815749341,
+              "median": 0.6999558426203043,
+              "min": 0.3537635615933024,
+              "max": 1.5116105051373423
             },
             "energy_residual_amg": {
-              "mean": 1.2214540238924956,
-              "median": 1.164265527764957,
-              "min": 0.5550485414367963,
-              "max": 2.9658955048333966
+              "mean": 1.2092572730429167,
+              "median": 1.1543597435336401,
+              "min": 0.5490365149705431,
+              "max": 2.8526162211168327
             },
             "physics_residual": {
-              "mean": 13.657481967884355,
-              "median": 12.547076388354423,
-              "min": 4.9156147454772094,
-              "max": 32.448055411236865
+              "mean": 13.483275606969162,
+              "median": 12.447658869521636,
+              "min": 4.87371611761461,
+              "max": 31.480388349169807
             }
           },
           "spearman": {
-            "mean_std_von_mises": 0.6980552220888355,
-            "max_std_von_mises": 0.6389915966386555,
-            "rel_mean_std_von_mises": 0.8894597839135654,
-            "energy_error_exact": 0.6538775510204081,
-            "energy_residual_amg": 0.6426410564225691,
-            "physics_residual": 0.5928931572629051
+            "mean_std_von_mises": 0.7127490996398559,
+            "max_std_von_mises": 0.6901800720288115,
+            "rel_mean_std_von_mises": 0.897046818727491,
+            "mean_std_hoop": 0.8075390156062425,
+            "rel_mean_std_hoop": 0.8910924369747899,
+            "energy_error_exact": 0.6677070828331333,
+            "energy_residual_amg": 0.6420648259303722,
+            "physics_residual": 0.5759903961584634
+          },
+          "spearman_by_error": {
+            "rel_l2_von_mises": {
+              "mean_std_von_mises": 0.7127490996398559,
+              "max_std_von_mises": 0.6901800720288115,
+              "rel_mean_std_von_mises": 0.897046818727491,
+              "mean_std_hoop": 0.8075390156062425,
+              "rel_mean_std_hoop": 0.8910924369747899,
+              "energy_error_exact": 0.6677070828331333,
+              "energy_residual_amg": 0.6420648259303722,
+              "physics_residual": 0.5759903961584634
+            },
+            "rel_l2_hoop": {
+              "mean_std_von_mises": 0.6660744297719088,
+              "max_std_von_mises": 0.6277551020408163,
+              "rel_mean_std_von_mises": 0.847202881152461,
+              "mean_std_hoop": 0.7575990396158463,
+              "rel_mean_std_hoop": 0.9090516206482593,
+              "energy_error_exact": 0.5453541416566626,
+              "energy_residual_amg": 0.538343337334934,
+              "physics_residual": 0.4991596638655462
+            },
+            "peak_hoop_rel_error": {
+              "mean_std_von_mises": 0.3635534213685474,
+              "max_std_von_mises": 0.3649939975990396,
+              "rel_mean_std_von_mises": 0.3895798319327731,
+              "mean_std_hoop": 0.4366386554621849,
+              "rel_mean_std_hoop": 0.3801680672268908,
+              "energy_error_exact": 0.2694357743097239,
+              "energy_residual_amg": 0.23092436974789915,
+              "physics_residual": 0.21987995198079233
+            }
           },
           "coverage": {
-            "volume/displacement": 0.8971940528037413,
-            "volume/von_mises": 0.8945689921405747,
-            "surface/hoop_stress": 0.8283261802575107,
-            "surface/von_mises": 0.7996718000504923
+            "volume/displacement": 0.8990690961345745,
+            "volume/von_mises": 0.8932233728090355,
+            "surface/hoop_stress": 0.8279474880080787,
+            "surface/von_mises": 0.7966422620550366
+          },
+          "coverage_calibrated": {
+            "surface/hoop_stress": 0.9763948497854077,
+            "surface/von_mises": 0.9757636960363545,
+            "volume/displacement": 0.9558576983921897,
+            "volume/von_mises": 0.9539369607280841
           },
           "diagnostics": {
             "energy_effectivity": {
-              "mean": 1.6245520280894319,
-              "median": 1.6201217141369555,
-              "min": 1.4613380421148732,
-              "max": 1.8973044991700494
+              "mean": 1.6220339875880603,
+              "median": 1.6157157335930856,
+              "min": 1.463659993161518,
+              "max": 1.8874094582533194
             },
             "energy_floor_bf16": {
               "mean": 0.4097197540658253,
@@ -156,16 +213,16 @@
               "max": 0.752109052235478
             },
             "time_amg_s": {
-              "mean": 0.04344231210066937,
-              "median": 0.03691750949656125,
-              "min": 0.028379757000948302,
-              "max": 0.39585794899903703
+              "mean": 0.04367768577993047,
+              "median": 0.03723680200027957,
+              "min": 0.030501983999783988,
+              "max": 0.38017741499970725
             },
             "time_lu_s": {
-              "mean": 0.0771706562791951,
-              "median": 0.07539429149619536,
-              "min": 0.057210136990761384,
-              "max": 0.09494334399641957
+              "mean": 0.07993492394003625,
+              "median": 0.07686309350037845,
+              "min": 0.061549392999950214,
+              "max": 0.14255623700046272
             }
           }
         },
@@ -173,108 +230,160 @@
           "n_samples": 100,
           "rel_l2": {
             "volume/displacement": {
-              "mean": 0.05744105770428251,
-              "median": 0.04063993085181015,
-              "min": 0.009658621977743809,
-              "max": 0.30014868778001635
+              "mean": 0.05673626986842153,
+              "median": 0.040668026265395646,
+              "min": 0.009812229421480812,
+              "max": 0.2946712654707358
             },
             "volume/von_mises": {
-              "mean": 0.17530969848709038,
-              "median": 0.17067709718963348,
-              "min": 0.06329924419947831,
-              "max": 0.3173034560261189
+              "mean": 0.17415727585193733,
+              "median": 0.16654937678189258,
+              "min": 0.06324327025108285,
+              "max": 0.31831300443288013
             },
             "surface/hoop_stress": {
-              "mean": 0.4923120415979142,
-              "median": 0.48609950517515454,
-              "min": 0.17191884890290662,
-              "max": 0.8275870127226407
+              "mean": 0.48795489631397937,
+              "median": 0.4770780194764528,
+              "min": 0.17260169529008285,
+              "max": 0.8383141148951384
             },
             "surface/von_mises": {
-              "mean": 0.43318906248307615,
-              "median": 0.45030699653311823,
-              "min": 0.15943830932797232,
-              "max": 0.6403269424067748
+              "mean": 0.4278018469490065,
+              "median": 0.444893584404273,
+              "min": 0.16007323497984907,
+              "max": 0.6347153580831596
             }
           },
           "qoi": {
             "max_von_mises_rel_error": {
-              "mean": 0.32685509051116823,
-              "median": 0.35160845072296615,
-              "min": 0.0021803937367873907,
-              "max": 0.7169818763563991
+              "mean": 0.32780005139769064,
+              "median": 0.3484889135801791,
+              "min": 0.00047342437106246316,
+              "max": 0.7268038110752336
             },
             "argmax_distance": {
-              "mean": 0.3605543229952543,
-              "median": 0.037133678190952216,
+              "mean": 0.3707141107535143,
+              "median": 0.03713023271839484,
               "min": 0.0,
               "max": 1.9833002506237256
             },
             "peak_hoop_rel_error": {
-              "mean": 0.3495718623102569,
-              "median": 0.3781598562765387,
-              "min": 9.470676097529295e-05,
-              "max": 0.6320443763459798
+              "mean": 0.347104928495159,
+              "median": 0.3813182944310614,
+              "min": 0.0012387391581878354,
+              "max": 0.6349085750169908
             }
           },
           "uncertainty": {
             "mean_std_von_mises": {
-              "mean": 0.07648321090112302,
-              "median": 0.07622774955906639,
-              "min": 0.028643621755248348,
-              "max": 0.18285398881053877
+              "mean": 0.07593474903449603,
+              "median": 0.07557993964884485,
+              "min": 0.027054758480965984,
+              "max": 0.1746560286726116
             },
             "max_std_von_mises": {
-              "mean": 0.6359837093559152,
-              "median": 0.5925145755947763,
-              "min": 0.16329760810237484,
-              "max": 1.4324927688108426
+              "mean": 0.636605270601242,
+              "median": 0.5777740878309723,
+              "min": 0.13263788647197494,
+              "max": 1.4914863061634906
             },
             "rel_mean_std_von_mises": {
-              "mean": 0.06227492858901548,
-              "median": 0.060101049757894875,
-              "min": 0.03257610963390482,
-              "max": 0.09301926876225479
+              "mean": 0.0619592035552911,
+              "median": 0.059956810301542776,
+              "min": 0.03354489918020594,
+              "max": 0.09275419166814984
+            },
+            "mean_std_hoop": {
+              "mean": 0.3920743361457691,
+              "median": 0.35420076823347046,
+              "min": 0.10160262199045092,
+              "max": 0.8554221940920302
+            },
+            "rel_mean_std_hoop": {
+              "mean": 0.28265062212875025,
+              "median": 0.2832868308169496,
+              "min": 0.08541003800361971,
+              "max": 0.9179916696893698
             },
             "energy_error_exact": {
-              "mean": 0.6640896015591714,
-              "median": 0.6588844485416785,
-              "min": 0.34976043333372203,
-              "max": 1.1180836381011892
+              "mean": 0.6628508179857526,
+              "median": 0.6534060545929461,
+              "min": 0.346545339020875,
+              "max": 1.09507688591181
             },
             "energy_residual_amg": {
-              "mean": 1.0607926906616345,
-              "median": 1.052263418738963,
-              "min": 0.5271618603203575,
-              "max": 1.8580443091663217
+              "mean": 1.0573380309544331,
+              "median": 1.0539672435783554,
+              "min": 0.5202244568097619,
+              "max": 1.79676538969112
             },
             "physics_residual": {
-              "mean": 11.780426586649435,
-              "median": 10.763641491272498,
-              "min": 4.679426888757377,
-              "max": 26.456990376607628
+              "mean": 11.714569450692977,
+              "median": 10.694836718972915,
+              "min": 4.602874010493395,
+              "max": 26.14271950140257
             }
           },
           "spearman": {
-            "mean_std_von_mises": 0.4482928292829283,
-            "max_std_von_mises": 0.31735973597359735,
-            "rel_mean_std_von_mises": 0.681992199219922,
-            "energy_error_exact": 0.07263126312631263,
-            "energy_residual_amg": 0.03211521152115211,
-            "physics_residual": -0.08108010801080108
+            "mean_std_von_mises": 0.45191719171917194,
+            "max_std_von_mises": 0.3065946594659466,
+            "rel_mean_std_von_mises": 0.6963936393639364,
+            "mean_std_hoop": 0.4494329432943294,
+            "rel_mean_std_hoop": 0.5005100510051005,
+            "energy_error_exact": 0.08807680768076807,
+            "energy_residual_amg": 0.048904890489048905,
+            "physics_residual": -0.07032703270327033
+          },
+          "spearman_by_error": {
+            "rel_l2_von_mises": {
+              "mean_std_von_mises": 0.45191719171917194,
+              "max_std_von_mises": 0.3065946594659466,
+              "rel_mean_std_von_mises": 0.6963936393639364,
+              "mean_std_hoop": 0.4494329432943294,
+              "rel_mean_std_hoop": 0.5005100510051005,
+              "energy_error_exact": 0.08807680768076807,
+              "energy_residual_amg": 0.048904890489048905,
+              "physics_residual": -0.07032703270327033
+            },
+            "rel_l2_hoop": {
+              "mean_std_von_mises": 0.047752775277527755,
+              "max_std_von_mises": 0.007788778877887789,
+              "rel_mean_std_von_mises": 0.2925292529252925,
+              "mean_std_hoop": 0.43516351635163514,
+              "rel_mean_std_hoop": 0.7948154815481548,
+              "energy_error_exact": -0.1043024302430243,
+              "energy_residual_amg": -0.12536453645364537,
+              "physics_residual": -0.10635463546354636
+            },
+            "peak_hoop_rel_error": {
+              "mean_std_von_mises": 0.12824482448244826,
+              "max_std_von_mises": 0.0037923792379237924,
+              "rel_mean_std_von_mises": 0.3726972697269727,
+              "mean_std_hoop": 0.32453645364536454,
+              "rel_mean_std_hoop": 0.6634263426342635,
+              "energy_error_exact": 0.049132913291329135,
+              "energy_residual_amg": 0.01722172217221722,
+              "physics_residual": 0.008976897689768977
+            }
           },
           "coverage": {
-            "volume/displacement": 0.76825401503384,
-            "volume/von_mises": 0.7320831715300122,
-            "surface/hoop_stress": 0.4837465112461008,
-            "surface/von_mises": 0.5197832868166147
+            "volume/displacement": 0.7695984272717187,
+            "volume/von_mises": 0.7361207422611783,
+            "surface/hoop_stress": 0.49261205056640944,
+            "surface/von_mises": 0.5270070595961255
+          },
+          "coverage_calibrated": {
+            "surface/hoop_stress": 0.8423904120834017,
+            "surface/von_mises": 0.8588901658184206,
+            "volume/displacement": 0.8577168048929324,
+            "volume/von_mises": 0.836288555419949
           },
           "diagnostics": {
             "energy_effectivity": {
-              "mean": 1.5882985135477703,
-              "median": 1.5775137778412576,
-              "min": 1.4294808943014277,
-              "max": 1.8033358151231893
+              "mean": 1.5865329409724596,
+              "median": 1.57383792729317,
+              "min": 1.4291412455947723,
+              "max": 1.8075738349815118
             },
             "energy_floor_bf16": {
               "mean": 0.3620843601647685,
@@ -283,16 +392,16 @@
               "max": 0.7632686432976951
             },
             "time_amg_s": {
-              "mean": 0.03392685212980723,
-              "median": 0.03427315899898531,
-              "min": 0.029887026001233608,
-              "max": 0.03721915000642184
+              "mean": 0.03361087008003778,
+              "median": 0.03371011550007097,
+              "min": 0.030476296999950137,
+              "max": 0.03864593399976002
             },
             "time_lu_s": {
-              "mean": 0.06753370712947798,
-              "median": 0.06761191900295671,
-              "min": 0.059009322998463176,
-              "max": 0.07470452699635644
+              "mean": 0.06708994497997083,
+              "median": 0.06697403800035318,
+              "min": 0.05869052999969426,
+              "max": 0.07705830899976718
             }
           }
         }
@@ -300,21 +409,461 @@
       "pooled": {
         "n_samples": 150,
         "spearman": {
-          "mean_std_von_mises": 0.5573349926663407,
-          "max_std_von_mises": 0.6013547268767501,
-          "rel_mean_std_von_mises": 0.8066047379883551,
-          "energy_error_exact": 0.006082048091026268,
-          "energy_residual_amg": -0.023871283168140807,
-          "physics_residual": -0.06943419707542557
+          "mean_std_von_mises": 0.5578327925685586,
+          "max_std_von_mises": 0.5844970887595005,
+          "rel_mean_std_von_mises": 0.8135739366194054,
+          "mean_std_hoop": 0.7862056091381839,
+          "rel_mean_std_hoop": 0.815383794835326,
+          "energy_error_exact": 0.020927152317880796,
+          "energy_residual_amg": -0.010281345837592782,
+          "physics_residual": -0.05501222276545624
         }
       },
       "auroc_id_vs_ood": {
-        "mean_std_von_mises": 0.6958,
-        "max_std_von_mises": 0.7942,
+        "mean_std_von_mises": 0.6936,
+        "max_std_von_mises": 0.7818,
         "rel_mean_std_von_mises": 0.8438,
-        "energy_error_exact": 0.401,
-        "energy_residual_amg": 0.3922,
-        "physics_residual": 0.4104
+        "mean_std_hoop": 0.9426,
+        "rel_mean_std_hoop": 0.9768,
+        "energy_error_exact": 0.4042,
+        "energy_residual_amg": 0.3956,
+        "physics_residual": 0.4156
+      },
+      "ci": {
+        "n_resamples": 2000,
+        "confidence": 0.95,
+        "seed": 0,
+        "splits": {
+          "id": {
+            "rel_l2": {
+              "volume/displacement": [
+                0.02029802921695419,
+                0.030312424872075833
+              ],
+              "volume/von_mises": [
+                0.04546911562508932,
+                0.05878389685684195
+              ],
+              "surface/hoop_stress": [
+                0.0509432318677559,
+                0.08696235237966435
+              ],
+              "surface/von_mises": [
+                0.05016081422357716,
+                0.08003834679886622
+              ]
+            },
+            "qoi": {
+              "max_von_mises_rel_error": [
+                0.021751642637078267,
+                0.03963154058958947
+              ],
+              "argmax_distance": [
+                0.004345902042030433,
+                0.11824932694709044
+              ],
+              "peak_hoop_rel_error": [
+                0.019133108215884185,
+                0.032602507504522545
+              ]
+            },
+            "spearman_by_error": {
+              "rel_l2_von_mises": {
+                "mean_std_von_mises": [
+                  0.536004501947333,
+                  0.8254971219229998
+                ],
+                "max_std_von_mises": [
+                  0.510009135353946,
+                  0.8034881625762396
+                ],
+                "rel_mean_std_von_mises": [
+                  0.8038588857862822,
+                  0.9392148090725845
+                ],
+                "mean_std_hoop": [
+                  0.6702804878202218,
+                  0.8914795216517377
+                ],
+                "rel_mean_std_hoop": [
+                  0.7974905534413026,
+                  0.9375038318565697
+                ],
+                "energy_error_exact": [
+                  0.46936968242000704,
+                  0.8073340529693324
+                ],
+                "energy_residual_amg": [
+                  0.4420081606805313,
+                  0.7821322858862125
+                ],
+                "physics_residual": [
+                  0.35409025895824975,
+                  0.7488623785940954
+                ]
+              },
+              "rel_l2_hoop": {
+                "mean_std_von_mises": [
+                  0.4795968875361941,
+                  0.8007848364246415
+                ],
+                "max_std_von_mises": [
+                  0.41755412227784205,
+                  0.7744934466528846
+                ],
+                "rel_mean_std_von_mises": [
+                  0.7448477850404027,
+                  0.8982448927029775
+                ],
+                "mean_std_hoop": [
+                  0.5874345415537245,
+                  0.8664980142156042
+                ],
+                "rel_mean_std_hoop": [
+                  0.822016402789752,
+                  0.945961733283661
+                ],
+                "energy_error_exact": [
+                  0.3196724859327658,
+                  0.7163623548479439
+                ],
+                "energy_residual_amg": [
+                  0.31717286948722156,
+                  0.6974466280856834
+                ],
+                "physics_residual": [
+                  0.2804902399084232,
+                  0.6817447978501596
+                ]
+              },
+              "peak_hoop_rel_error": {
+                "mean_std_von_mises": [
+                  0.06814362834341374,
+                  0.6063067826755756
+                ],
+                "max_std_von_mises": [
+                  0.07275521811759374,
+                  0.5953793492957985
+                ],
+                "rel_mean_std_von_mises": [
+                  0.10275801759689056,
+                  0.6140712358644618
+                ],
+                "mean_std_hoop": [
+                  0.15330312423361583,
+                  0.6612726457449554
+                ],
+                "rel_mean_std_hoop": [
+                  0.1210013920659765,
+                  0.6058290462182979
+                ],
+                "energy_error_exact": [
+                  -0.025226091897566975,
+                  0.528207310999116
+                ],
+                "energy_residual_amg": [
+                  -0.06256476095980412,
+                  0.5014695271537832
+                ],
+                "physics_residual": [
+                  -0.06061258546101927,
+                  0.47239278980272514
+                ]
+              }
+            },
+            "coverage": {
+              "surface/hoop_stress": [
+                0.7938549599603834,
+                0.8594716021176109
+              ],
+              "surface/von_mises": [
+                0.7620311218673121,
+                0.8286847604699568
+              ],
+              "volume/displacement": [
+                0.8713140957873736,
+                0.9229549412550384
+              ],
+              "volume/von_mises": [
+                0.8802271969687208,
+                0.9054524169260056
+              ]
+            },
+            "coverage_calibrated": {
+              "surface/hoop_stress": [
+                0.965971472682764,
+                0.9850512124764149
+              ],
+              "surface/von_mises": [
+                0.9681702732440858,
+                0.982218517978581
+              ],
+              "volume/displacement": [
+                0.9376484496596776,
+                0.9700215812578437
+              ],
+              "volume/von_mises": [
+                0.9464080837208232,
+                0.9608204578959363
+              ]
+            }
+          },
+          "ood": {
+            "rel_l2": {
+              "volume/displacement": [
+                0.048123400545026236,
+                0.06711771080139954
+              ],
+              "volume/von_mises": [
+                0.16065084006565813,
+                0.18768487595295827
+              ],
+              "surface/hoop_stress": [
+                0.45302962507087735,
+                0.5224614914285322
+              ],
+              "surface/von_mises": [
+                0.4008005231116886,
+                0.45445131507305814
+              ]
+            },
+            "qoi": {
+              "max_von_mises_rel_error": [
+                0.2816263570020262,
+                0.3714758172667525
+              ],
+              "argmax_distance": [
+                0.2620845456754375,
+                0.4880545573310152
+              ],
+              "peak_hoop_rel_error": [
+                0.30855899237435924,
+                0.3844918671524029
+              ]
+            },
+            "spearman_by_error": {
+              "rel_l2_von_mises": {
+                "mean_std_von_mises": [
+                  0.2718047121544097,
+                  0.6025889175746837
+                ],
+                "max_std_von_mises": [
+                  0.11549020460432484,
+                  0.4757649012783516
+                ],
+                "rel_mean_std_von_mises": [
+                  0.5653369632764107,
+                  0.7915296658205745
+                ],
+                "mean_std_hoop": [
+                  0.2611728066421523,
+                  0.6100860267982808
+                ],
+                "rel_mean_std_hoop": [
+                  0.3384016341003191,
+                  0.6396371686719148
+                ],
+                "energy_error_exact": [
+                  -0.11488399425568784,
+                  0.2665291452410621
+                ],
+                "energy_residual_amg": [
+                  -0.14846859531239012,
+                  0.2339522099386859
+                ],
+                "physics_residual": [
+                  -0.2679518945226665,
+                  0.1218086902705818
+                ]
+              },
+              "rel_l2_hoop": {
+                "mean_std_von_mises": [
+                  -0.14520273552728974,
+                  0.24582354727136535
+                ],
+                "max_std_von_mises": [
+                  -0.18921054809050503,
+                  0.2144679795033821
+                ],
+                "rel_mean_std_von_mises": [
+                  0.11911310038595126,
+                  0.45687003295238043
+                ],
+                "mean_std_hoop": [
+                  0.27048530123706777,
+                  0.5954978385092669
+                ],
+                "rel_mean_std_hoop": [
+                  0.6936202922317226,
+                  0.8737870231301698
+                ],
+                "energy_error_exact": [
+                  -0.29355952253600104,
+                  0.08768385370191428
+                ],
+                "energy_residual_amg": [
+                  -0.3145588584187022,
+                  0.06404173468874183
+                ],
+                "physics_residual": [
+                  -0.29160229964487144,
+                  0.08181508387435517
+                ]
+              },
+              "peak_hoop_rel_error": {
+                "mean_std_von_mises": [
+                  -0.07046222040738973,
+                  0.3241353976222063
+                ],
+                "max_std_von_mises": [
+                  -0.1972692805617892,
+                  0.2054657849416896
+                ],
+                "rel_mean_std_von_mises": [
+                  0.2103528948857644,
+                  0.5290071473369924
+                ],
+                "mean_std_hoop": [
+                  0.13686917372728202,
+                  0.4974340713100633
+                ],
+                "rel_mean_std_hoop": [
+                  0.5406092859941423,
+                  0.7563337595336027
+                ],
+                "energy_error_exact": [
+                  -0.15425100910853476,
+                  0.245951157598828
+                ],
+                "energy_residual_amg": [
+                  -0.1812868830499974,
+                  0.21380909558784125
+                ],
+                "physics_residual": [
+                  -0.1957228483202447,
+                  0.2044874642426485
+                ]
+              }
+            },
+            "coverage": {
+              "surface/hoop_stress": [
+                0.45369129528836505,
+                0.5322752965044071
+              ],
+              "surface/von_mises": [
+                0.494608995334767,
+                0.5595508898706124
+              ],
+              "volume/displacement": [
+                0.7320758035023441,
+                0.8008555413387489
+              ],
+              "volume/von_mises": [
+                0.7123261093405228,
+                0.7588465915835406
+              ]
+            },
+            "coverage_calibrated": {
+              "surface/hoop_stress": [
+                0.8209787401394952,
+                0.8622644519314212
+              ],
+              "surface/von_mises": [
+                0.8387643959000806,
+                0.8781219981540065
+              ],
+              "volume/displacement": [
+                0.8253044193753901,
+                0.883467839912806
+              ],
+              "volume/von_mises": [
+                0.8162080209249637,
+                0.855127480418388
+              ]
+            }
+          }
+        },
+        "pooled": {
+          "spearman": {
+            "mean_std_von_mises": [
+              0.43349046235508343,
+              0.6596254896211287
+            ],
+            "max_std_von_mises": [
+              0.46746016732529144,
+              0.6854972722026831
+            ],
+            "rel_mean_std_von_mises": [
+              0.740099881563767,
+              0.8672318414856589
+            ],
+            "mean_std_hoop": [
+              0.7143950956975703,
+              0.8444286417152773
+            ],
+            "rel_mean_std_hoop": [
+              0.752413810237835,
+              0.866567424641064
+            ],
+            "energy_error_exact": [
+              -0.14729178261712247,
+              0.17764814319709543
+            ],
+            "energy_residual_amg": [
+              -0.1760549289968446,
+              0.14600159004281776
+            ],
+            "physics_residual": [
+              -0.2178425491802733,
+              0.10334313253969216
+            ]
+          }
+        },
+        "auroc_id_vs_ood": {
+          "mean_std_von_mises": [
+            0.600595,
+            0.7834149999999999
+          ],
+          "max_std_von_mises": [
+            0.6914,
+            0.8576199999999999
+          ],
+          "rel_mean_std_von_mises": [
+            0.7787900000000001,
+            0.9082
+          ],
+          "mean_std_hoop": [
+            0.8928,
+            0.9828049999999999
+          ],
+          "rel_mean_std_hoop": [
+            0.9428,
+            0.9992
+          ],
+          "energy_error_exact": [
+            0.302,
+            0.510605
+          ],
+          "energy_residual_amg": [
+            0.294595,
+            0.49781
+          ],
+          "physics_residual": [
+            0.31556000000000006,
+            0.5164099999999999
+          ]
+        }
+      },
+      "calibration": {
+        "split": "val",
+        "n_samples": 50,
+        "target_coverage": 0.9544997361036416,
+        "scale": {
+          "volume/displacement": 1.429812972157505,
+          "volume/von_mises": 1.412388918400489,
+          "surface/hoop_stress": 2.1526513564455354,
+          "surface/von_mises": 2.396042838405418
+        }
       }
     },
     "gaussian_nll": {
@@ -386,6 +935,18 @@
               "min": 0.14024781784824092,
               "max": 0.24071741357552406
             },
+            "mean_std_hoop": {
+              "mean": 0.6210998037938493,
+              "median": 0.6030056896730355,
+              "min": 0.4525520491392113,
+              "max": 0.8430251559615135
+            },
+            "rel_mean_std_hoop": {
+              "mean": 0.32492885415125244,
+              "median": 0.29790273855705596,
+              "min": 0.2197391604761487,
+              "max": 0.5945713757602731
+            },
             "energy_error_exact": {
               "mean": 2.4079739583751256,
               "median": 2.4016313754665513,
@@ -409,15 +970,55 @@
             "mean_std_von_mises": 0.5370948379351741,
             "max_std_von_mises": 0.3792076830732293,
             "rel_mean_std_von_mises": 0.648499399759904,
+            "mean_std_hoop": 0.4617046818727491,
+            "rel_mean_std_hoop": 0.1264345738295318,
             "energy_error_exact": 0.5409363745498199,
             "energy_residual_amg": 0.5372869147659064,
             "physics_residual": 0.4666986794717887
+          },
+          "spearman_by_error": {
+            "rel_l2_von_mises": {
+              "mean_std_von_mises": 0.5370948379351741,
+              "max_std_von_mises": 0.3792076830732293,
+              "rel_mean_std_von_mises": 0.648499399759904,
+              "mean_std_hoop": 0.4617046818727491,
+              "rel_mean_std_hoop": 0.1264345738295318,
+              "energy_error_exact": 0.5409363745498199,
+              "energy_residual_amg": 0.5372869147659064,
+              "physics_residual": 0.4666986794717887
+            },
+            "rel_l2_hoop": {
+              "mean_std_von_mises": 0.44364945978391357,
+              "max_std_von_mises": 0.22199279711884753,
+              "rel_mean_std_von_mises": 0.3988955582232893,
+              "mean_std_hoop": 0.5034813925570228,
+              "rel_mean_std_hoop": 0.40427370948379354,
+              "energy_error_exact": 0.4118607442977191,
+              "energy_residual_amg": 0.39361344537815124,
+              "physics_residual": 0.4412484993997599
+            },
+            "peak_hoop_rel_error": {
+              "mean_std_von_mises": 0.3785354141656663,
+              "max_std_von_mises": 0.3506842737094838,
+              "rel_mean_std_von_mises": 0.06496998799519808,
+              "mean_std_hoop": 0.44797118847539014,
+              "rel_mean_std_hoop": -0.0129171668667467,
+              "energy_error_exact": 0.28585834333733495,
+              "energy_residual_amg": 0.2931572629051621,
+              "physics_residual": 0.26309723889555825
+            }
           },
           "coverage": {
             "volume/displacement": 0.9921752393437664,
             "volume/von_mises": 0.9817915960242779,
             "surface/hoop_stress": 0.9856096945215854,
             "surface/von_mises": 0.9839686947740469
+          },
+          "coverage_calibrated": {
+            "surface/hoop_stress": 0.9495077000757385,
+            "surface/von_mises": 0.950391315324413,
+            "volume/displacement": 0.9306202454258397,
+            "volume/von_mises": 0.9472466800703377
           },
           "diagnostics": {
             "energy_effectivity": {
@@ -433,16 +1034,16 @@
               "max": 0.752109052235478
             },
             "time_amg_s": {
-              "mean": 0.03630050473875599,
-              "median": 0.036775544002011884,
-              "min": 0.02844808899681084,
-              "max": 0.04311737800890114
+              "mean": 0.03568371899997146,
+              "median": 0.03583957350019773,
+              "min": 0.028241889999662817,
+              "max": 0.04274160699969798
             },
             "time_lu_s": {
-              "mean": 0.07698720748012419,
-              "median": 0.0736844445054885,
-              "min": 0.056709682001383044,
-              "max": 0.09476100900792517
+              "mean": 0.07640327153992985,
+              "median": 0.07272810099948401,
+              "min": 0.056387714999800664,
+              "max": 0.09338574000048538
             }
           }
         },
@@ -513,6 +1114,18 @@
               "min": 0.13270710723952647,
               "max": 0.2847934243991668
             },
+            "mean_std_hoop": {
+              "mean": 0.6304408821004959,
+              "median": 0.6048098736404587,
+              "min": 0.48464797384598673,
+              "max": 0.9793742758532366
+            },
+            "rel_mean_std_hoop": {
+              "mean": 0.4755893920744144,
+              "median": 0.3985096104754149,
+              "min": 0.2173640746969374,
+              "max": 2.0957681648886854
+            },
             "energy_error_exact": {
               "mean": 2.195713552623049,
               "median": 2.1303939345173077,
@@ -536,15 +1149,55 @@
             "mean_std_von_mises": 0.13273327332733273,
             "max_std_von_mises": 0.11258325832583259,
             "rel_mean_std_von_mises": 0.3649324932493249,
+            "mean_std_hoop": 0.08961296129612961,
+            "rel_mean_std_hoop": 0.019705970597059707,
             "energy_error_exact": 0.08534053405340535,
             "energy_residual_amg": 0.13314131413141314,
             "physics_residual": 0.056837683768376834
+          },
+          "spearman_by_error": {
+            "rel_l2_von_mises": {
+              "mean_std_von_mises": 0.13273327332733273,
+              "max_std_von_mises": 0.11258325832583259,
+              "rel_mean_std_von_mises": 0.3649324932493249,
+              "mean_std_hoop": 0.08961296129612961,
+              "rel_mean_std_hoop": 0.019705970597059707,
+              "energy_error_exact": 0.08534053405340535,
+              "energy_residual_amg": 0.13314131413141314,
+              "physics_residual": 0.056837683768376834
+            },
+            "rel_l2_hoop": {
+              "mean_std_von_mises": -0.22667866786678667,
+              "max_std_von_mises": -0.3346174617461746,
+              "rel_mean_std_von_mises": 0.01992199219921992,
+              "mean_std_hoop": 0.011077107710771077,
+              "rel_mean_std_hoop": 0.4105850585058506,
+              "energy_error_exact": -0.0429042904290429,
+              "energy_residual_amg": -0.015913591359135913,
+              "physics_residual": 0.024458445844584457
+            },
+            "peak_hoop_rel_error": {
+              "mean_std_von_mises": -0.25106510651065106,
+              "max_std_von_mises": -0.3577077707770777,
+              "rel_mean_std_von_mises": 0.06845484548454846,
+              "mean_std_hoop": -0.08282028202820282,
+              "rel_mean_std_hoop": 0.35674767476747676,
+              "energy_error_exact": -0.05630963096309631,
+              "energy_residual_amg": -0.033027302730273024,
+              "physics_residual": 0.012433243324332433
+            }
           },
           "coverage": {
             "volume/displacement": 0.9911560038278043,
             "volume/von_mises": 0.9472168673027849,
             "surface/hoop_stress": 0.7635035297980627,
             "surface/von_mises": 0.7658020029551798
+          },
+          "coverage_calibrated": {
+            "surface/hoop_stress": 0.607043178460023,
+            "surface/von_mises": 0.6693482186833032,
+            "volume/displacement": 0.9003834738710751,
+            "volume/von_mises": 0.8929636358593144
           },
           "diagnostics": {
             "energy_effectivity": {
@@ -560,16 +1213,16 @@
               "max": 0.7632686432976951
             },
             "time_amg_s": {
-              "mean": 0.033712842460518005,
-              "median": 0.0338436605015886,
-              "min": 0.028845748005551286,
-              "max": 0.036966822008253075
+              "mean": 0.03361668595993251,
+              "median": 0.033764115999929345,
+              "min": 0.029464344000189158,
+              "max": 0.03738273399994796
             },
             "time_lu_s": {
-              "mean": 0.06742076830909355,
-              "median": 0.06711879899376072,
-              "min": 0.05858402499870863,
-              "max": 0.07493950000207406
+              "mean": 0.06720746330996008,
+              "median": 0.06720685149957717,
+              "min": 0.05856214200048271,
+              "max": 0.07396677299948351
             }
           }
         }
@@ -580,6 +1233,8 @@
           "mean_std_von_mises": 0.05948886617182986,
           "max_std_von_mises": -0.010060891595182008,
           "rel_mean_std_von_mises": 0.39049735543801944,
+          "mean_std_hoop": 0.17931641406284723,
+          "rel_mean_std_hoop": 0.25308324814436195,
           "energy_error_exact": 0.13866038490599583,
           "energy_residual_amg": 0.16433263700608916,
           "physics_residual": 0.11442108538157252
@@ -589,9 +1244,447 @@
         "mean_std_von_mises": 0.3318,
         "max_std_von_mises": 0.3118,
         "rel_mean_std_von_mises": 0.4948,
+        "mean_std_hoop": 0.5232,
+        "rel_mean_std_hoop": 0.766,
         "energy_error_exact": 0.4148,
         "energy_residual_amg": 0.4144,
         "physics_residual": 0.4322
+      },
+      "ci": {
+        "n_resamples": 2000,
+        "confidence": 0.95,
+        "seed": 0,
+        "splits": {
+          "id": {
+            "rel_l2": {
+              "volume/displacement": [
+                0.08704236074806597,
+                0.1151338523337595
+              ],
+              "volume/von_mises": [
+                0.1379951404625839,
+                0.1665885043879145
+              ],
+              "surface/hoop_stress": [
+                0.13158376252840384,
+                0.17323350001414176
+              ],
+              "surface/von_mises": [
+                0.13077255839067473,
+                0.16613177100909615
+              ]
+            },
+            "qoi": {
+              "max_von_mises_rel_error": [
+                0.08957807481019624,
+                0.14765219495477713
+              ],
+              "argmax_distance": [
+                0.07967416503848271,
+                0.3225915662944703
+              ],
+              "peak_hoop_rel_error": [
+                0.047343219452367157,
+                0.07621227189501656
+              ]
+            },
+            "spearman_by_error": {
+              "rel_l2_von_mises": {
+                "mean_std_von_mises": [
+                  0.2658054305290787,
+                  0.7435437996114151
+                ],
+                "max_std_von_mises": [
+                  0.11467763640407835,
+                  0.6089647939008453
+                ],
+                "rel_mean_std_von_mises": [
+                  0.4100451449487634,
+                  0.8147030753390881
+                ],
+                "mean_std_hoop": [
+                  0.19183767799656076,
+                  0.6766214846407987
+                ],
+                "rel_mean_std_hoop": [
+                  -0.1363638446701468,
+                  0.37316320916263424
+                ],
+                "energy_error_exact": [
+                  0.30474115486080117,
+                  0.717683362777617
+                ],
+                "energy_residual_amg": [
+                  0.29592372737964473,
+                  0.7105507996380095
+                ],
+                "physics_residual": [
+                  0.2236412379682849,
+                  0.6527220255740692
+                ]
+              },
+              "rel_l2_hoop": {
+                "mean_std_von_mises": [
+                  0.19259634915671434,
+                  0.6497899463679714
+                ],
+                "max_std_von_mises": [
+                  -0.03512461632917252,
+                  0.4707627413173098
+                ],
+                "rel_mean_std_von_mises": [
+                  0.10098572834588626,
+                  0.6351810281024884
+                ],
+                "mean_std_hoop": [
+                  0.2552956325092453,
+                  0.7010115193623874
+                ],
+                "rel_mean_std_hoop": [
+                  0.12913980162850044,
+                  0.6230738204002846
+                ],
+                "energy_error_exact": [
+                  0.15464800792712757,
+                  0.6209198305039267
+                ],
+                "energy_residual_amg": [
+                  0.12712986019171824,
+                  0.5964734272487137
+                ],
+                "physics_residual": [
+                  0.1967905121258774,
+                  0.6342872408533051
+                ]
+              },
+              "peak_hoop_rel_error": {
+                "mean_std_von_mises": [
+                  0.1310167894858535,
+                  0.5886134899416751
+                ],
+                "max_std_von_mises": [
+                  0.06452068289719717,
+                  0.607960892835586
+                ],
+                "rel_mean_std_von_mises": [
+                  -0.2317224879243624,
+                  0.3435659316642967
+                ],
+                "mean_std_hoop": [
+                  0.20975420256149352,
+                  0.644261021287795
+                ],
+                "rel_mean_std_hoop": [
+                  -0.3040754929574494,
+                  0.2601842802094631
+                ],
+                "energy_error_exact": [
+                  -0.013906141095439707,
+                  0.5389902832253871
+                ],
+                "energy_residual_amg": [
+                  -0.00811965139924298,
+                  0.539626490814658
+                ],
+                "physics_residual": [
+                  -0.048406182123844906,
+                  0.5281896105215683
+                ]
+              }
+            },
+            "coverage": {
+              "surface/hoop_stress": [
+                0.9754117943813779,
+                0.9944202152876346
+              ],
+              "surface/von_mises": [
+                0.9742820492801579,
+                0.9930274343623032
+              ],
+              "volume/displacement": [
+                0.9799646575222536,
+                0.9999531316312831
+              ],
+              "volume/von_mises": [
+                0.9752744755350443,
+                0.987783655235915
+              ]
+            },
+            "coverage_calibrated": {
+              "surface/hoop_stress": [
+                0.9251504440198891,
+                0.972293527051971
+              ],
+              "surface/von_mises": [
+                0.929857144051361,
+                0.9706692033055647
+              ],
+              "volume/displacement": [
+                0.9028296529863147,
+                0.9546681909825693
+              ],
+              "volume/von_mises": [
+                0.9351224902656685,
+                0.959309787897635
+              ]
+            }
+          },
+          "ood": {
+            "rel_l2": {
+              "volume/displacement": [
+                0.11786055879223305,
+                0.15608950269103836
+              ],
+              "volume/von_mises": [
+                0.20748627460777022,
+                0.22911373713805225
+              ],
+              "surface/hoop_stress": [
+                0.47098037434509915,
+                0.5439928600843271
+              ],
+              "surface/von_mises": [
+                0.4057403790832923,
+                0.46085973713908684
+              ]
+            },
+            "qoi": {
+              "max_von_mises_rel_error": [
+                0.2900168547811133,
+                0.36407303453134393
+              ],
+              "argmax_distance": [
+                0.25395182265923294,
+                0.45162021847157563
+              ],
+              "peak_hoop_rel_error": [
+                0.3039991414278244,
+                0.37755605557071464
+              ]
+            },
+            "spearman_by_error": {
+              "rel_l2_von_mises": {
+                "mean_std_von_mises": [
+                  -0.04563012621589804,
+                  0.3195183667000306
+                ],
+                "max_std_von_mises": [
+                  -0.07268350331179091,
+                  0.2938612466923115
+                ],
+                "rel_mean_std_von_mises": [
+                  0.18978284483558563,
+                  0.5208866398675652
+                ],
+                "mean_std_hoop": [
+                  -0.10631497683662262,
+                  0.2791577220408129
+                ],
+                "rel_mean_std_hoop": [
+                  -0.15888772664549522,
+                  0.21827156956121913
+                ],
+                "energy_error_exact": [
+                  -0.11374219930425836,
+                  0.26524602813297404
+                ],
+                "energy_residual_amg": [
+                  -0.06920739747670301,
+                  0.3146237889951886
+                ],
+                "physics_residual": [
+                  -0.13985791827506125,
+                  0.2411900946147123
+                ]
+              },
+              "rel_l2_hoop": {
+                "mean_std_von_mises": [
+                  -0.41686256011976347,
+                  -0.027643001705243045
+                ],
+                "max_std_von_mises": [
+                  -0.5051686312771371,
+                  -0.13536539976563808
+                ],
+                "rel_mean_std_von_mises": [
+                  -0.17580484926991852,
+                  0.2242695745811923
+                ],
+                "mean_std_hoop": [
+                  -0.21534588904686125,
+                  0.22819935475612768
+                ],
+                "rel_mean_std_hoop": [
+                  0.2280809184943907,
+                  0.5603065187153039
+                ],
+                "energy_error_exact": [
+                  -0.2396350845368888,
+                  0.14573508949244984
+                ],
+                "energy_residual_amg": [
+                  -0.21287064284648444,
+                  0.16956883758845245
+                ],
+                "physics_residual": [
+                  -0.17567878899682765,
+                  0.21630944574567074
+                ]
+              },
+              "peak_hoop_rel_error": {
+                "mean_std_von_mises": [
+                  -0.42791394053450393,
+                  -0.05826183431755166
+                ],
+                "max_std_von_mises": [
+                  -0.5273135546806985,
+                  -0.16254694650996793
+                ],
+                "rel_mean_std_von_mises": [
+                  -0.13682278165678868,
+                  0.2730694792250791
+                ],
+                "mean_std_hoop": [
+                  -0.30733389265022687,
+                  0.1192610096005293
+                ],
+                "rel_mean_std_hoop": [
+                  0.1668694155220216,
+                  0.5215572072534029
+                ],
+                "energy_error_exact": [
+                  -0.25324806010383116,
+                  0.13954567861799255
+                ],
+                "energy_residual_amg": [
+                  -0.2266469863079264,
+                  0.15747375573226016
+                ],
+                "physics_residual": [
+                  -0.18991447433712313,
+                  0.20816994544538017
+                ]
+              }
+            },
+            "coverage": {
+              "surface/hoop_stress": [
+                0.7259410638929067,
+                0.800646514775547
+              ],
+              "surface/von_mises": [
+                0.7334368998537916,
+                0.7986206419776376
+              ],
+              "volume/displacement": [
+                0.9857276743163463,
+                0.99555240517497
+              ],
+              "volume/von_mises": [
+                0.9376919042029093,
+                0.9562300952193246
+              ]
+            },
+            "coverage_calibrated": {
+              "surface/hoop_stress": [
+                0.5595824153604291,
+                0.6532310545805408
+              ],
+              "surface/von_mises": [
+                0.6325562591032616,
+                0.7069114447235657
+              ],
+              "volume/displacement": [
+                0.8787757274588581,
+                0.9190622179566108
+              ],
+              "volume/von_mises": [
+                0.8790565356701492,
+                0.9062702119321008
+              ]
+            }
+          }
+        },
+        "pooled": {
+          "spearman": {
+            "mean_std_von_mises": [
+              -0.10008225483135451,
+              0.21534367565495488
+            ],
+            "max_std_von_mises": [
+              -0.16031530730145382,
+              0.14268479486956567
+            ],
+            "rel_mean_std_von_mises": [
+              0.2365574898158135,
+              0.5253969602134267
+            ],
+            "mean_std_hoop": [
+              0.012371273888062697,
+              0.3307107030329844
+            ],
+            "rel_mean_std_hoop": [
+              0.1101452439635377,
+              0.4057308201234224
+            ],
+            "energy_error_exact": [
+              -0.021533793189024895,
+              0.28477912567839586
+            ],
+            "energy_residual_amg": [
+              0.0031096989401983638,
+              0.30964323406528754
+            ],
+            "physics_residual": [
+              -0.04501534352555923,
+              0.26394799146311887
+            ]
+          }
+        },
+        "auroc_id_vs_ood": {
+          "mean_std_von_mises": [
+            0.24359000000000003,
+            0.4186249999999999
+          ],
+          "max_std_von_mises": [
+            0.228,
+            0.401005
+          ],
+          "rel_mean_std_von_mises": [
+            0.399195,
+            0.5888149999999999
+          ],
+          "mean_std_hoop": [
+            0.422,
+            0.6188049999999999
+          ],
+          "rel_mean_std_hoop": [
+            0.678385,
+            0.8402099999999999
+          ],
+          "energy_error_exact": [
+            0.31519,
+            0.51821
+          ],
+          "energy_residual_amg": [
+            0.31498000000000004,
+            0.5150149999999999
+          ],
+          "physics_residual": [
+            0.3342,
+            0.5312049999999999
+          ]
+        }
+      },
+      "calibration": {
+        "split": "val",
+        "n_samples": 50,
+        "target_coverage": 0.9544997361036416,
+        "scale": {
+          "volume/displacement": 0.48103336169341393,
+          "volume/von_mises": 0.7500539713778378,
+          "surface/hoop_stress": 0.672084147576027,
+          "surface/von_mises": 0.7625604609822293
+        }
       }
     },
     "transolver_ensemble": {
@@ -663,6 +1756,18 @@
               "min": 0.04239023995626483,
               "max": 0.11836084327299334
             },
+            "mean_std_hoop": {
+              "mean": 0.11235159068789427,
+              "median": 0.10349750780035981,
+              "min": 0.05689975071471626,
+              "max": 0.25199659585524975
+            },
+            "rel_mean_std_hoop": {
+              "mean": 0.05483922975489203,
+              "median": 0.0518546174768372,
+              "min": 0.03513969025272143,
+              "max": 0.10018423912310098
+            },
             "energy_error_exact": {
               "mean": 3.5008470339298112,
               "median": 3.347779253454642,
@@ -686,15 +1791,55 @@
             "mean_std_von_mises": 0.45719087635054023,
             "max_std_von_mises": 0.5384393757503001,
             "rel_mean_std_von_mises": 0.5804081632653061,
+            "mean_std_hoop": 0.35452581032412966,
+            "rel_mean_std_hoop": 0.2674189675870348,
             "energy_error_exact": 0.5998079231692677,
             "energy_residual_amg": 0.6206482593037215,
             "physics_residual": 0.4959903961584634
+          },
+          "spearman_by_error": {
+            "rel_l2_von_mises": {
+              "mean_std_von_mises": 0.45719087635054023,
+              "max_std_von_mises": 0.5384393757503001,
+              "rel_mean_std_von_mises": 0.5804081632653061,
+              "mean_std_hoop": 0.35452581032412966,
+              "rel_mean_std_hoop": 0.2674189675870348,
+              "energy_error_exact": 0.5998079231692677,
+              "energy_residual_amg": 0.6206482593037215,
+              "physics_residual": 0.4959903961584634
+            },
+            "rel_l2_hoop": {
+              "mean_std_von_mises": 0.2136374549819928,
+              "max_std_von_mises": 0.36941176470588233,
+              "rel_mean_std_von_mises": 0.24350540216086436,
+              "mean_std_hoop": 0.36720288115246097,
+              "rel_mean_std_hoop": 0.44278511404561827,
+              "energy_error_exact": 0.597983193277311,
+              "energy_residual_amg": 0.6104681872749099,
+              "physics_residual": 0.5950060024009604
+            },
+            "peak_hoop_rel_error": {
+              "mean_std_von_mises": 0.3459783913565426,
+              "max_std_von_mises": 0.3976470588235294,
+              "rel_mean_std_von_mises": 0.38660264105642256,
+              "mean_std_hoop": 0.29911164465786316,
+              "rel_mean_std_hoop": 0.13661464585834335,
+              "energy_error_exact": 0.33896758703481394,
+              "energy_residual_amg": 0.3378151260504202,
+              "physics_residual": 0.21651860744297718
+            }
           },
           "coverage": {
             "volume/displacement": 0.789440512280746,
             "volume/von_mises": 0.6551464424598047,
             "surface/hoop_stress": 0.5451906084322141,
             "surface/von_mises": 0.5227215349659177
+          },
+          "coverage_calibrated": {
+            "surface/hoop_stress": 0.9650340823024489,
+            "surface/von_mises": 0.963898005554153,
+            "volume/displacement": 0.946113775738515,
+            "volume/von_mises": 0.9468496120708672
           },
           "diagnostics": {
             "energy_effectivity": {
@@ -710,16 +1855,16 @@
               "max": 0.752109052235478
             },
             "time_amg_s": {
-              "mean": 0.03602877643919783,
-              "median": 0.036531677993480116,
-              "min": 0.02797401499992702,
-              "max": 0.04239672499534208
+              "mean": 0.035815620579996904,
+              "median": 0.03620902800048498,
+              "min": 0.028481050999289437,
+              "max": 0.04324463000011747
             },
             "time_lu_s": {
-              "mean": 0.07661941733997082,
-              "median": 0.07339699099975405,
-              "min": 0.05616427400673274,
-              "max": 0.09486254199873656
+              "mean": 0.07674037549995774,
+              "median": 0.0734705959994244,
+              "min": 0.055709031999867875,
+              "max": 0.09395098699951632
             }
           }
         },
@@ -790,6 +1935,18 @@
               "min": 0.047830029733108896,
               "max": 0.13261219654609463
             },
+            "mean_std_hoop": {
+              "mean": 0.11111726721402918,
+              "median": 0.09816240653827554,
+              "min": 0.053630627629967155,
+              "max": 0.29932758667058024
+            },
+            "rel_mean_std_hoop": {
+              "mean": 0.0731229467424379,
+              "median": 0.06374184141883854,
+              "min": 0.023119806976748643,
+              "max": 0.41006402795111546
+            },
             "energy_error_exact": {
               "mean": 3.2277609747239153,
               "median": 3.1289582535654104,
@@ -813,15 +1970,55 @@
             "mean_std_von_mises": 0.37762976297629763,
             "max_std_von_mises": 0.22412241224122412,
             "rel_mean_std_von_mises": 0.5902070207020702,
+            "mean_std_hoop": 0.2773837383738374,
+            "rel_mean_std_hoop": 0.5254005400540054,
             "energy_error_exact": 0.3274767476747675,
             "energy_residual_amg": 0.36456045604560455,
             "physics_residual": 0.19433543354335434
+          },
+          "spearman_by_error": {
+            "rel_l2_von_mises": {
+              "mean_std_von_mises": 0.37762976297629763,
+              "max_std_von_mises": 0.22412241224122412,
+              "rel_mean_std_von_mises": 0.5902070207020702,
+              "mean_std_hoop": 0.2773837383738374,
+              "rel_mean_std_hoop": 0.5254005400540054,
+              "energy_error_exact": 0.3274767476747675,
+              "energy_residual_amg": 0.36456045604560455,
+              "physics_residual": 0.19433543354335434
+            },
+            "rel_l2_hoop": {
+              "mean_std_von_mises": -0.07541554155415542,
+              "max_std_von_mises": -0.08712871287128712,
+              "rel_mean_std_von_mises": 0.18603060306030603,
+              "mean_std_hoop": 0.0348994899489949,
+              "rel_mean_std_hoop": 0.15117911791179117,
+              "energy_error_exact": 0.1064026402640264,
+              "energy_residual_amg": 0.1221002100210021,
+              "physics_residual": 0.07895589558955896
+            },
+            "peak_hoop_rel_error": {
+              "mean_std_von_mises": -0.04834083408340834,
+              "max_std_von_mises": -0.135001500150015,
+              "rel_mean_std_von_mises": 0.2568616861686169,
+              "mean_std_hoop": -0.022634263426342633,
+              "rel_mean_std_hoop": 0.46331833183318333,
+              "energy_error_exact": 0.15114311431143115,
+              "energy_residual_amg": 0.14975097509750976,
+              "physics_residual": 0.09665766576657665
+            }
           },
           "coverage": {
             "volume/displacement": 0.7896068526017974,
             "volume/von_mises": 0.6850209419727061,
             "surface/hoop_stress": 0.20152684288294204,
             "surface/von_mises": 0.205467082580857
+          },
+          "coverage_calibrated": {
+            "surface/hoop_stress": 0.6906090953866361,
+            "surface/von_mises": 0.7053849942538171,
+            "volume/displacement": 0.9458213136580494,
+            "volume/von_mises": 0.9577675995783868
           },
           "diagnostics": {
             "energy_effectivity": {
@@ -837,16 +2034,16 @@
               "max": 0.7632686432976951
             },
             "time_amg_s": {
-              "mean": 0.033461289219121684,
-              "median": 0.033384846996341366,
-              "min": 0.02998449798906222,
-              "max": 0.036952968992409296
+              "mean": 0.03316152330997284,
+              "median": 0.03304552350027734,
+              "min": 0.029425591999824974,
+              "max": 0.03693941100027587
             },
             "time_lu_s": {
-              "mean": 0.06716589724135702,
-              "median": 0.06695200650574407,
-              "min": 0.0585611699934816,
-              "max": 0.07466285800910555
+              "mean": 0.06712201251000806,
+              "median": 0.06701760299984016,
+              "min": 0.057465705999675265,
+              "max": 0.07463095799994335
             }
           }
         }
@@ -857,6 +2054,8 @@
           "mean_std_von_mises": 0.3722387661673852,
           "max_std_von_mises": 0.2793101915640695,
           "rel_mean_std_von_mises": 0.5747722120983155,
+          "mean_std_hoop": 0.29405573581048045,
+          "rel_mean_std_hoop": 0.48633450375572246,
           "energy_error_exact": 0.3763562825014445,
           "energy_residual_amg": 0.41766300724476646,
           "physics_residual": 0.2733650384461532
@@ -866,9 +2065,447 @@
         "mean_std_von_mises": 0.394,
         "max_std_von_mises": 0.3492,
         "rel_mean_std_von_mises": 0.495,
+        "mean_std_hoop": 0.4758,
+        "rel_mean_std_hoop": 0.632,
         "energy_error_exact": 0.4214,
         "energy_residual_amg": 0.4194,
         "physics_residual": 0.4206
+      },
+      "ci": {
+        "n_resamples": 2000,
+        "confidence": 0.95,
+        "seed": 0,
+        "splits": {
+          "id": {
+            "rel_l2": {
+              "volume/displacement": [
+                0.060468164119085094,
+                0.07892449461904451
+              ],
+              "volume/von_mises": [
+                0.16913111414347753,
+                0.19472440103864427
+              ],
+              "surface/hoop_stress": [
+                0.10345924343765509,
+                0.13636658194537202
+              ],
+              "surface/von_mises": [
+                0.10217112703219862,
+                0.13404780187835205
+              ]
+            },
+            "qoi": {
+              "max_von_mises_rel_error": [
+                0.0511615789863471,
+                0.10042831536268217
+              ],
+              "argmax_distance": [
+                0.027759459360781308,
+                0.19280272452292058
+              ],
+              "peak_hoop_rel_error": [
+                0.04310434809077803,
+                0.07846214425204782
+              ]
+            },
+            "spearman_by_error": {
+              "rel_l2_von_mises": {
+                "mean_std_von_mises": [
+                  0.2048967315492093,
+                  0.6680666572106908
+                ],
+                "max_std_von_mises": [
+                  0.29496101640500183,
+                  0.7162634473031865
+                ],
+                "rel_mean_std_von_mises": [
+                  0.34047631634275505,
+                  0.7470240314152934
+                ],
+                "mean_std_hoop": [
+                  0.04884951745991838,
+                  0.5847276096119314
+                ],
+                "rel_mean_std_hoop": [
+                  -0.032802572934785196,
+                  0.5135834207765682
+                ],
+                "energy_error_exact": [
+                  0.39366295093159187,
+                  0.7326147475378321
+                ],
+                "energy_residual_amg": [
+                  0.41695769015745565,
+                  0.750675455569554
+                ],
+                "physics_residual": [
+                  0.25239057999768333,
+                  0.6703271080984706
+                ]
+              },
+              "rel_l2_hoop": {
+                "mean_std_von_mises": [
+                  -0.05444755845315761,
+                  0.45959014342297866
+                ],
+                "max_std_von_mises": [
+                  0.11653608043674549,
+                  0.5671192601969994
+                ],
+                "rel_mean_std_von_mises": [
+                  -0.029687278970920772,
+                  0.4793844117569254
+                ],
+                "mean_std_hoop": [
+                  0.09075960413111397,
+                  0.5796553930728282
+                ],
+                "rel_mean_std_hoop": [
+                  0.18670444593190175,
+                  0.6510547540536062
+                ],
+                "energy_error_exact": [
+                  0.39895929096501154,
+                  0.751988309419047
+                ],
+                "energy_residual_amg": [
+                  0.41258979696743786,
+                  0.7579625946438467
+                ],
+                "physics_residual": [
+                  0.38949281739262953,
+                  0.7499086556966897
+                ]
+              },
+              "peak_hoop_rel_error": {
+                "mean_std_von_mises": [
+                  0.03135612162730156,
+                  0.6139087050514455
+                ],
+                "max_std_von_mises": [
+                  0.10736298817707719,
+                  0.6345218954498646
+                ],
+                "rel_mean_std_von_mises": [
+                  0.0918536407554461,
+                  0.6357381417470035
+                ],
+                "mean_std_hoop": [
+                  -0.03495126818823049,
+                  0.5753768372803563
+                ],
+                "rel_mean_std_hoop": [
+                  -0.19161543221145072,
+                  0.41418856324230185
+                ],
+                "energy_error_exact": [
+                  0.018465594655513107,
+                  0.5946762442429276
+                ],
+                "energy_residual_amg": [
+                  0.02354841515868905,
+                  0.5907748953642036
+                ],
+                "physics_residual": [
+                  -0.11240843130965737,
+                  0.49311873476656964
+                ]
+              }
+            },
+            "coverage": {
+              "surface/hoop_stress": [
+                0.4891588185659751,
+                0.600886547459893
+              ],
+              "surface/von_mises": [
+                0.47030650635271576,
+                0.5739701526400289
+              ],
+              "volume/displacement": [
+                0.7525461699782034,
+                0.8222716540993058
+              ],
+              "volume/von_mises": [
+                0.6282856696650428,
+                0.6814142504483133
+              ]
+            },
+            "coverage_calibrated": {
+              "surface/hoop_stress": [
+                0.9450681129996878,
+                0.9823107411966043
+              ],
+              "surface/von_mises": [
+                0.9446388300255637,
+                0.9809486359622912
+              ],
+              "volume/displacement": [
+                0.9267959646076794,
+                0.9622582803751925
+              ],
+              "volume/von_mises": [
+                0.9368153588791707,
+                0.956290842375453
+              ]
+            }
+          },
+          "ood": {
+            "rel_l2": {
+              "volume/displacement": [
+                0.07681470926340511,
+                0.09692305435500255
+              ],
+              "volume/von_mises": [
+                0.1926464629205328,
+                0.2130944706599368
+              ],
+              "surface/hoop_stress": [
+                0.43423589860568884,
+                0.48441110798370385
+              ],
+              "surface/von_mises": [
+                0.41039623244334794,
+                0.4581259324980397
+              ]
+            },
+            "qoi": {
+              "max_von_mises_rel_error": [
+                0.24011152274996397,
+                0.3032162256492381
+              ],
+              "argmax_distance": [
+                0.10674654606395889,
+                0.2603384186542792
+              ],
+              "peak_hoop_rel_error": [
+                0.303859284246539,
+                0.3623110854249672
+              ]
+            },
+            "spearman_by_error": {
+              "rel_l2_von_mises": {
+                "mean_std_von_mises": [
+                  0.18992875351784122,
+                  0.538345999880723
+                ],
+                "max_std_von_mises": [
+                  0.02661970631274479,
+                  0.40569830466853735
+                ],
+                "rel_mean_std_von_mises": [
+                  0.416364472693063,
+                  0.7110268658943923
+                ],
+                "mean_std_hoop": [
+                  0.07377423292807042,
+                  0.45361011130059964
+                ],
+                "rel_mean_std_hoop": [
+                  0.3590455183812163,
+                  0.6769652433117864
+                ],
+                "energy_error_exact": [
+                  0.12290041558383696,
+                  0.4965682056345093
+                ],
+                "energy_residual_amg": [
+                  0.16558759288979868,
+                  0.5219924096664412
+                ],
+                "physics_residual": [
+                  -0.014802119193839872,
+                  0.3779017218244688
+                ]
+              },
+              "rel_l2_hoop": {
+                "mean_std_von_mises": [
+                  -0.2665740034095256,
+                  0.1231809073352462
+                ],
+                "max_std_von_mises": [
+                  -0.2750350214161331,
+                  0.10906082069048625
+                ],
+                "rel_mean_std_von_mises": [
+                  -0.028662619697484217,
+                  0.3933255474347218
+                ],
+                "mean_std_hoop": [
+                  -0.1792191652620783,
+                  0.2395204057115511
+                ],
+                "rel_mean_std_hoop": [
+                  -0.04792461960725401,
+                  0.35953029347544263
+                ],
+                "energy_error_exact": [
+                  -0.08411946787994624,
+                  0.299407384628975
+                ],
+                "energy_residual_amg": [
+                  -0.08153448309594608,
+                  0.3131066657485069
+                ],
+                "physics_residual": [
+                  -0.12027028713788139,
+                  0.2775064084493955
+                ]
+              },
+              "peak_hoop_rel_error": {
+                "mean_std_von_mises": [
+                  -0.23280544658919466,
+                  0.14706906852523097
+                ],
+                "max_std_von_mises": [
+                  -0.3219725424467028,
+                  0.06297550628034457
+                ],
+                "rel_mean_std_von_mises": [
+                  0.07401267212964992,
+                  0.4220377363046531
+                ],
+                "mean_std_hoop": [
+                  -0.23037203730304218,
+                  0.19250877166564226
+                ],
+                "rel_mean_std_hoop": [
+                  0.2632691871628945,
+                  0.6420978461784151
+                ],
+                "energy_error_exact": [
+                  -0.04368054351678484,
+                  0.3423851638036588
+                ],
+                "energy_residual_amg": [
+                  -0.04528054021590644,
+                  0.3387663389787745
+                ],
+                "physics_residual": [
+                  -0.10834510053076858,
+                  0.29968416891950844
+                ]
+              }
+            },
+            "coverage": {
+              "surface/hoop_stress": [
+                0.17049505863317563,
+                0.23440876374450484
+              ],
+              "surface/von_mises": [
+                0.17764086738759718,
+                0.2342383059412855
+              ],
+              "volume/displacement": [
+                0.765968073924178,
+                0.8111075910833702
+              ],
+              "volume/von_mises": [
+                0.667335214549767,
+                0.7013890897389582
+              ]
+            },
+            "coverage_calibrated": {
+              "surface/hoop_stress": [
+                0.650234048251115,
+                0.7269405084991428
+              ],
+              "surface/von_mises": [
+                0.6671850706419379,
+                0.7394929859994533
+              ],
+              "volume/displacement": [
+                0.9324678380351955,
+                0.9570962420468838
+              ],
+              "volume/von_mises": [
+                0.9515473826348129,
+                0.9634466880042769
+              ]
+            }
+          }
+        },
+        "pooled": {
+          "spearman": {
+            "mean_std_von_mises": [
+              0.2208151887387011,
+              0.5014958885980793
+            ],
+            "max_std_von_mises": [
+              0.1270681371125514,
+              0.41970676443550786
+            ],
+            "rel_mean_std_von_mises": [
+              0.44222690418514876,
+              0.678156598665501
+            ],
+            "mean_std_hoop": [
+              0.1357427786108369,
+              0.4333242319384502
+            ],
+            "rel_mean_std_hoop": [
+              0.3424011497835649,
+              0.6080863505099812
+            ],
+            "energy_error_exact": [
+              0.22738281485266346,
+              0.5007178933295334
+            ],
+            "energy_residual_amg": [
+              0.2696235778849627,
+              0.5342729336841794
+            ],
+            "physics_residual": [
+              0.11039712919297336,
+              0.4120321613697962
+            ]
+          }
+        },
+        "auroc_id_vs_ood": {
+          "mean_std_von_mises": [
+            0.30419500000000005,
+            0.4936149999999999
+          ],
+          "max_std_von_mises": [
+            0.26599,
+            0.4426
+          ],
+          "rel_mean_std_von_mises": [
+            0.3862,
+            0.6058399999999998
+          ],
+          "mean_std_hoop": [
+            0.37397500000000006,
+            0.5720149999999998
+          ],
+          "rel_mean_std_hoop": [
+            0.5407949999999999,
+            0.7148
+          ],
+          "energy_error_exact": [
+            0.32839500000000005,
+            0.5194049999999999
+          ],
+          "energy_residual_amg": [
+            0.325585,
+            0.5214099999999999
+          ],
+          "physics_residual": [
+            0.324595,
+            0.5282049999999999
+          ]
+        }
+      },
+      "calibration": {
+        "split": "val",
+        "n_samples": 50,
+        "target_coverage": 0.9544997361036416,
+        "scale": {
+          "volume/displacement": 1.9782414603768435,
+          "volume/von_mises": 3.202955749046012,
+          "surface/hoop_stress": 5.090039937133435,
+          "surface/von_mises": 5.151708544710884
+        }
       }
     },
     "fe_stress_ensemble": {
@@ -877,108 +2514,160 @@
           "n_samples": 50,
           "rel_l2": {
             "volume/displacement": {
-              "mean": 0.08302810227043075,
-              "median": 0.07467163818164048,
-              "min": 0.026864454040370096,
-              "max": 0.2364516486246025
+              "mean": 0.08296394858152341,
+              "median": 0.07335523958447154,
+              "min": 0.02903334240780253,
+              "max": 0.23393255828453385
             },
             "volume/von_mises": {
-              "mean": 0.08122285425856218,
-              "median": 0.07650504121054291,
-              "min": 0.04208380117549068,
-              "max": 0.15892553468782694
+              "mean": 0.08176744571373701,
+              "median": 0.07664746816950296,
+              "min": 0.043565997664644605,
+              "max": 0.1573625778705243
             },
             "surface/hoop_stress": {
-              "mean": 0.08992860963756868,
-              "median": 0.07592532454474135,
-              "min": 0.034489408010114145,
-              "max": 0.3090743938732833
+              "mean": 0.08949456891892353,
+              "median": 0.07341646133862041,
+              "min": 0.033286894743971764,
+              "max": 0.3122307891399419
             },
             "surface/von_mises": {
-              "mean": 0.0938491156913476,
-              "median": 0.07961318815770566,
-              "min": 0.04038094375537515,
-              "max": 0.27802838180068845
+              "mean": 0.09323627768278675,
+              "median": 0.0839813653105855,
+              "min": 0.03710948400416232,
+              "max": 0.274443495153986
             }
           },
           "qoi": {
             "max_von_mises_rel_error": {
-              "mean": 0.03718626271055636,
-              "median": 0.026042018124967963,
-              "min": 0.0005803160957340934,
-              "max": 0.288872840565192
+              "mean": 0.0371876745800426,
+              "median": 0.02804039920408629,
+              "min": 0.0012679056434091028,
+              "max": 0.2612241633401386
             },
             "argmax_distance": {
-              "mean": 0.07997291930439715,
-              "median": 0.0074787239869516225,
+              "mean": 0.09017172454816183,
+              "median": 0.007462310740854029,
               "min": 0.0,
-              "max": 1.7175663763993005
+              "max": 1.6933795132225828
             },
             "peak_hoop_rel_error": {
-              "mean": 0.038414686518942844,
-              "median": 0.032248018847022414,
-              "min": 0.0007954527087070707,
-              "max": 0.1353312579688791
+              "mean": 0.03581057466443323,
+              "median": 0.027468234514631953,
+              "min": 0.0005400895829959063,
+              "max": 0.11854137255255108
             }
           },
           "uncertainty": {
             "mean_std_von_mises": {
-              "mean": 0.10394434559445902,
-              "median": 0.09085768454840758,
-              "min": 0.04122549856971104,
-              "max": 0.24238461907705866
+              "mean": 0.10410766249607244,
+              "median": 0.08940775608446502,
+              "min": 0.04198305111452704,
+              "max": 0.23379530136065851
             },
             "max_std_von_mises": {
-              "mean": 0.6163130277875295,
-              "median": 0.5489691663068268,
-              "min": 0.1643184258005262,
-              "max": 1.435747354131506
+              "mean": 0.617784551004166,
+              "median": 0.6023776234520168,
+              "min": 0.18265332172209545,
+              "max": 1.4551295675776976
             },
             "rel_mean_std_von_mises": {
-              "mean": 0.07253527058514021,
-              "median": 0.0721992594241409,
-              "min": 0.038009456887221085,
-              "max": 0.12602134313112462
+              "mean": 0.07268515043553167,
+              "median": 0.07161107667784775,
+              "min": 0.0374618225200348,
+              "max": 0.12267603083487404
+            },
+            "mean_std_hoop": {
+              "mean": 0.21156861090771792,
+              "median": 0.17385397863765817,
+              "min": 0.08926662985395291,
+              "max": 0.7361515039652318
+            },
+            "rel_mean_std_hoop": {
+              "mean": 0.10198980972976138,
+              "median": 0.0918533548846897,
+              "min": 0.055229722491772555,
+              "max": 0.3750772150858529
             },
             "energy_error_exact": {
-              "mean": 0.4679038460599157,
-              "median": 0.45675652856337534,
-              "min": 0.3490544721100992,
-              "max": 0.7157838207552807
+              "mean": 0.46778282766545565,
+              "median": 0.4563272231420892,
+              "min": 0.35046392059580056,
+              "max": 0.7140504583836814
             },
             "energy_residual_amg": {
-              "mean": 0.5877404368961019,
-              "median": 0.5707973751387594,
-              "min": 0.41295603896919053,
-              "max": 1.1512927906324155
+              "mean": 0.5878224667551646,
+              "median": 0.5725571957848365,
+              "min": 0.41228975626102815,
+              "max": 1.1438515068516508
             },
             "physics_residual": {
-              "mean": 2.243197997663957,
-              "median": 2.039004432310679,
-              "min": 1.1207166010120482,
-              "max": 5.547341448742421
+              "mean": 2.2505085353892866,
+              "median": 2.0530603498217896,
+              "min": 1.125884031670785,
+              "max": 5.487410961729601
             }
           },
           "spearman": {
-            "mean_std_von_mises": 0.6257382953181273,
-            "max_std_von_mises": 0.4421128451380552,
-            "rel_mean_std_von_mises": 0.8441296518607443,
-            "energy_error_exact": 0.2907563025210084,
-            "energy_residual_amg": 0.34991596638655464,
-            "physics_residual": 0.5728211284513806
+            "mean_std_von_mises": 0.6334213685474189,
+            "max_std_von_mises": 0.5440096038415366,
+            "rel_mean_std_von_mises": 0.8491236494597839,
+            "mean_std_hoop": 0.6226650660264106,
+            "rel_mean_std_hoop": 0.7355102040816327,
+            "energy_error_exact": 0.3212004801920768,
+            "energy_residual_amg": 0.37987995198079233,
+            "physics_residual": 0.58031212484994
+          },
+          "spearman_by_error": {
+            "rel_l2_von_mises": {
+              "mean_std_von_mises": 0.6334213685474189,
+              "max_std_von_mises": 0.5440096038415366,
+              "rel_mean_std_von_mises": 0.8491236494597839,
+              "mean_std_hoop": 0.6226650660264106,
+              "rel_mean_std_hoop": 0.7355102040816327,
+              "energy_error_exact": 0.3212004801920768,
+              "energy_residual_amg": 0.37987995198079233,
+              "physics_residual": 0.58031212484994
+            },
+            "rel_l2_hoop": {
+              "mean_std_von_mises": 0.504921968787515,
+              "max_std_von_mises": 0.3935174069627851,
+              "rel_mean_std_von_mises": 0.7602881152460984,
+              "mean_std_hoop": 0.46986794717887154,
+              "rel_mean_std_hoop": 0.7767106842737095,
+              "energy_error_exact": 0.04134453781512605,
+              "energy_residual_amg": 0.10213685474189677,
+              "physics_residual": 0.3626890756302521
+            },
+            "peak_hoop_rel_error": {
+              "mean_std_von_mises": 0.05085234093637455,
+              "max_std_von_mises": 0.14698679471788714,
+              "rel_mean_std_von_mises": 0.2148859543817527,
+              "mean_std_hoop": -0.0236734693877551,
+              "rel_mean_std_hoop": 0.22487394957983192,
+              "energy_error_exact": -0.18213685474189675,
+              "energy_residual_amg": -0.16965186074429772,
+              "physics_residual": 0.09483793517406963
+            }
           },
           "coverage": {
-            "volume/displacement": 0.3931414381424781,
-            "volume/von_mises": 0.872969753502707,
-            "surface/hoop_stress": 0.8802070184296895,
-            "surface/von_mises": 0.8294622570058067
+            "volume/displacement": 0.38772587181636553,
+            "volume/von_mises": 0.8717092201710543,
+            "surface/hoop_stress": 0.8844988639232517,
+            "surface/von_mises": 0.8357737944963393
+          },
+          "coverage_calibrated": {
+            "surface/hoop_stress": 0.960237313809644,
+            "surface/von_mises": 0.9596061600605907,
+            "volume/displacement": 0.9595888770538815,
+            "volume/von_mises": 0.9551029540598627
           },
           "diagnostics": {
             "energy_effectivity": {
-              "mean": 1.248566939158924,
-              "median": 1.2280899838789687,
-              "min": 1.1351781154688596,
-              "max": 1.60843645420428
+              "mean": 1.2491058573264264,
+              "median": 1.2265901307785643,
+              "min": 1.1365179085033013,
+              "max": 1.601919715086891
             },
             "energy_floor_bf16": {
               "mean": 0.4097197540658253,
@@ -987,16 +2676,16 @@
               "max": 0.752109052235478
             },
             "time_amg_s": {
-              "mean": 0.0356146371178329,
-              "median": 0.036374205999891274,
-              "min": 0.027920567998080514,
-              "max": 0.042040521002491005
+              "mean": 0.03586700456007748,
+              "median": 0.03621085100030541,
+              "min": 0.028360981000332686,
+              "max": 0.04250345000036759
             },
             "time_lu_s": {
-              "mean": 0.07627309469913598,
-              "median": 0.07283926399395568,
-              "min": 0.05591099799494259,
-              "max": 0.09266385500086471
+              "mean": 0.07642543431999002,
+              "median": 0.07411588849981854,
+              "min": 0.056607602999974915,
+              "max": 0.09325520699985645
             }
           }
         },
@@ -1004,108 +2693,160 @@
           "n_samples": 100,
           "rel_l2": {
             "volume/displacement": {
-              "mean": 0.09514865550241738,
-              "median": 0.07403895653556998,
-              "min": 0.027180402899060305,
-              "max": 0.4339095301666148
+              "mean": 0.09551346411723788,
+              "median": 0.07431187787646332,
+              "min": 0.028511882344876522,
+              "max": 0.4274870788812417
             },
             "volume/von_mises": {
-              "mean": 0.19830408048445416,
-              "median": 0.18802736298345518,
-              "min": 0.08577517631816353,
-              "max": 0.34827102915512664
+              "mean": 0.19630730379431133,
+              "median": 0.18547347667380554,
+              "min": 0.08085778035250771,
+              "max": 0.35053428625019484
             },
             "surface/hoop_stress": {
-              "mean": 0.46410060576903056,
-              "median": 0.4665737098126505,
-              "min": 0.17201944262083843,
-              "max": 0.7397607103956237
+              "mean": 0.45815386966733007,
+              "median": 0.4658580174013648,
+              "min": 0.1584003301922555,
+              "max": 0.7554805561829226
             },
             "surface/von_mises": {
-              "mean": 0.4504223273033226,
-              "median": 0.4559318837941616,
-              "min": 0.14868394919301844,
-              "max": 0.7733048887020229
+              "mean": 0.4415360435551825,
+              "median": 0.4400479435172475,
+              "min": 0.13609092510353205,
+              "max": 0.7799626792014903
             }
           },
           "qoi": {
             "max_von_mises_rel_error": {
-              "mean": 0.31356183003867316,
-              "median": 0.3131966523364953,
-              "min": 0.000408862217251672,
-              "max": 0.6692574958973652
+              "mean": 0.3092966340302158,
+              "median": 0.32667384078787365,
+              "min": 0.0017689170043054074,
+              "max": 0.6780930997105471
             },
             "argmax_distance": {
-              "mean": 0.4274482302324792,
-              "median": 0.04724751142074996,
+              "mean": 0.4165492542468548,
+              "median": 0.04516376666264083,
               "min": 0.0,
               "max": 1.9833002506237256
             },
             "peak_hoop_rel_error": {
-              "mean": 0.3787227331901066,
-              "median": 0.3831321531135605,
-              "min": 0.017705585639314222,
-              "max": 0.7253484785183831
+              "mean": 0.379635382273192,
+              "median": 0.3929629607753435,
+              "min": 0.008429317929195792,
+              "max": 0.7432459037883306
             }
           },
           "uncertainty": {
             "mean_std_von_mises": {
-              "mean": 0.12110500684021655,
-              "median": 0.1167387542497807,
-              "min": 0.055225273388665376,
-              "max": 0.25428704336326663
+              "mean": 0.12127225158831106,
+              "median": 0.11700556706291222,
+              "min": 0.05521035922688815,
+              "max": 0.25960368570151304
             },
             "max_std_von_mises": {
-              "mean": 0.889080615500326,
-              "median": 0.8642954864495453,
-              "min": 0.26974703323758076,
-              "max": 2.410504781848619
+              "mean": 0.920156287861123,
+              "median": 0.8602661472924498,
+              "min": 0.2601784416556399,
+              "max": 2.434464959650956
             },
             "rel_mean_std_von_mises": {
-              "mean": 0.09623412624922778,
-              "median": 0.09375375791680035,
-              "min": 0.05537055565566474,
-              "max": 0.14248074530230292
+              "mean": 0.09625171823806948,
+              "median": 0.09389736943380886,
+              "min": 0.05567450992011494,
+              "max": 0.14002564656286184
+            },
+            "mean_std_hoop": {
+              "mean": 0.39057328390009277,
+              "median": 0.3598879912092159,
+              "min": 0.13648239665648054,
+              "max": 0.7921298684339619
+            },
+            "rel_mean_std_hoop": {
+              "mean": 0.3026241822218806,
+              "median": 0.286666992719095,
+              "min": 0.10289116983805505,
+              "max": 0.5796275337063368
             },
             "energy_error_exact": {
-              "mean": 0.44260425960945926,
-              "median": 0.4314183000926712,
-              "min": 0.3136113057055468,
-              "max": 0.5919015637215035
+              "mean": 0.44384861175341533,
+              "median": 0.43725064913787626,
+              "min": 0.3070080428450555,
+              "max": 0.5872050047958461
             },
             "energy_residual_amg": {
-              "mean": 0.5339978952772712,
-              "median": 0.5219322606506465,
-              "min": 0.38016604838481816,
-              "max": 0.816473039440871
+              "mean": 0.5347300875856807,
+              "median": 0.5232899733759978,
+              "min": 0.3762782002292665,
+              "max": 0.802117548690975
             },
             "physics_residual": {
-              "mean": 1.8761676413740307,
-              "median": 1.6388818432946504,
-              "min": 1.1196142958401494,
-              "max": 4.431966977612552
+              "mean": 1.8621539936188611,
+              "median": 1.6531573994138662,
+              "min": 1.139464083093025,
+              "max": 4.391816799784578
             }
           },
           "spearman": {
-            "mean_std_von_mises": 0.4375277527752775,
-            "max_std_von_mises": 0.36555655565556555,
-            "rel_mean_std_von_mises": 0.7075187518751875,
-            "energy_error_exact": 0.41401740174017404,
-            "energy_residual_amg": 0.3487308730873087,
-            "physics_residual": 0.012013201320132014
+            "mean_std_von_mises": 0.45906990699069905,
+            "max_std_von_mises": 0.42113411341134116,
+            "rel_mean_std_von_mises": 0.7301050105010501,
+            "mean_std_hoop": 0.3733573357335734,
+            "rel_mean_std_hoop": 0.7304050405040504,
+            "energy_error_exact": 0.4371917191719172,
+            "energy_residual_amg": 0.38335433543354336,
+            "physics_residual": 0.011173117311731174
+          },
+          "spearman_by_error": {
+            "rel_l2_von_mises": {
+              "mean_std_von_mises": 0.45906990699069905,
+              "max_std_von_mises": 0.42113411341134116,
+              "rel_mean_std_von_mises": 0.7301050105010501,
+              "mean_std_hoop": 0.3733573357335734,
+              "rel_mean_std_hoop": 0.7304050405040504,
+              "energy_error_exact": 0.4371917191719172,
+              "energy_residual_amg": 0.38335433543354336,
+              "physics_residual": 0.011173117311731174
+            },
+            "rel_l2_hoop": {
+              "mean_std_von_mises": 0.15258325832583258,
+              "max_std_von_mises": 0.36085208520852086,
+              "rel_mean_std_von_mises": 0.41084908490849087,
+              "mean_std_hoop": 0.141998199819982,
+              "rel_mean_std_hoop": 0.8877767776777677,
+              "energy_error_exact": -0.007356735673567357,
+              "energy_residual_amg": -0.046336633663366336,
+              "physics_residual": -0.17185718571857186
+            },
+            "peak_hoop_rel_error": {
+              "mean_std_von_mises": 0.14378637863786378,
+              "max_std_von_mises": 0.23162316231623162,
+              "rel_mean_std_von_mises": 0.467014701470147,
+              "mean_std_hoop": 0.09436543654365437,
+              "rel_mean_std_hoop": 0.8580618061806181,
+              "energy_error_exact": 0.08576057605760576,
+              "energy_residual_amg": 0.032907290729072905,
+              "physics_residual": -0.03507950795079508
+            }
           },
           "coverage": {
-            "volume/displacement": 0.47625998557638966,
-            "volume/von_mises": 0.795264479085765,
-            "surface/hoop_stress": 0.5838121819077328,
-            "surface/von_mises": 0.6379083894270234
+            "volume/displacement": 0.4746711347498058,
+            "volume/von_mises": 0.7963375818262509,
+            "surface/hoop_stress": 0.6048267936299458,
+            "surface/von_mises": 0.6645050073879495
+          },
+          "coverage_calibrated": {
+            "surface/hoop_stress": 0.7961746839599408,
+            "surface/von_mises": 0.856263339353144,
+            "volume/displacement": 0.9600602948518806,
+            "volume/von_mises": 0.9106360257405969
           },
           "diagnostics": {
             "energy_effectivity": {
-              "mean": 1.2041148243756221,
-              "median": 1.198403106260257,
-              "min": 1.1140434108753223,
-              "max": 1.4074929857809162
+              "mean": 1.2024852618434272,
+              "median": 1.2022572819747532,
+              "min": 1.1112972808392723,
+              "max": 1.3983595194218608
             },
             "energy_floor_bf16": {
               "mean": 0.3620843601647685,
@@ -1114,16 +2855,16 @@
               "max": 0.7632686432976951
             },
             "time_amg_s": {
-              "mean": 0.033063440750265724,
-              "median": 0.03316853800060926,
-              "min": 0.02909314600401558,
-              "max": 0.0363978890090948
+              "mean": 0.0333422247999988,
+              "median": 0.033681507499750296,
+              "min": 0.02946364200033713,
+              "max": 0.036598908999621926
             },
             "time_lu_s": {
-              "mean": 0.06686265823926078,
-              "median": 0.06653665199701209,
-              "min": 0.05803669600572903,
-              "max": 0.07453634199919179
+              "mean": 0.0668642684200131,
+              "median": 0.06677539600013915,
+              "min": 0.05804485000044224,
+              "max": 0.07379082800071046
             }
           }
         }
@@ -1131,27 +2872,467 @@
       "pooled": {
         "n_samples": 150,
         "spearman": {
-          "mean_std_von_mises": 0.48509000400017777,
-          "max_std_von_mises": 0.52457264767323,
-          "rel_mean_std_von_mises": 0.7757091426285613,
-          "energy_error_exact": 0.12978532379216853,
-          "energy_residual_amg": 0.06643317480776924,
-          "physics_residual": -0.08606426952308992
+          "mean_std_von_mises": 0.49885061558291477,
+          "max_std_von_mises": 0.5659895995377572,
+          "rel_mean_std_von_mises": 0.7901346726521179,
+          "mean_std_hoop": 0.6911756078047914,
+          "rel_mean_std_hoop": 0.8768585270456465,
+          "energy_error_exact": 0.15733143695275345,
+          "energy_residual_amg": 0.09366638517267434,
+          "physics_residual": -0.08968398595493134
         }
       },
       "auroc_id_vs_ood": {
-        "mean_std_von_mises": 0.634,
-        "max_std_von_mises": 0.7268,
-        "rel_mean_std_von_mises": 0.7952,
-        "energy_error_exact": 0.4196,
-        "energy_residual_amg": 0.3852,
-        "physics_residual": 0.3504
+        "mean_std_von_mises": 0.6322,
+        "max_std_von_mises": 0.7264,
+        "rel_mean_std_von_mises": 0.7924,
+        "mean_std_hoop": 0.8606,
+        "rel_mean_std_hoop": 0.9732,
+        "energy_error_exact": 0.422,
+        "energy_residual_amg": 0.3856,
+        "physics_residual": 0.339
+      },
+      "ci": {
+        "n_resamples": 2000,
+        "confidence": 0.95,
+        "seed": 0,
+        "splits": {
+          "id": {
+            "rel_l2": {
+              "volume/displacement": [
+                0.0708499007966334,
+                0.09581210421615781
+              ],
+              "volume/von_mises": [
+                0.07509716066263443,
+                0.08838888194984607
+              ],
+              "surface/hoop_stress": [
+                0.07655761471673836,
+                0.10413266299021202
+              ],
+              "surface/von_mises": [
+                0.08065287841711255,
+                0.10722260346749828
+              ]
+            },
+            "qoi": {
+              "max_von_mises_rel_error": [
+                0.026759968502710087,
+                0.05064416576132966
+              ],
+              "argmax_distance": [
+                0.015427646145641773,
+                0.18901783722020246
+              ],
+              "peak_hoop_rel_error": [
+                0.027745018871170986,
+                0.044771006345743415
+              ]
+            },
+            "spearman_by_error": {
+              "rel_l2_von_mises": {
+                "mean_std_von_mises": [
+                  0.4382744831013979,
+                  0.7637710972712668
+                ],
+                "max_std_von_mises": [
+                  0.33556506405491504,
+                  0.7021074416552301
+                ],
+                "rel_mean_std_von_mises": [
+                  0.7200895802685523,
+                  0.9087244382024772
+                ],
+                "mean_std_hoop": [
+                  0.4105324650849637,
+                  0.757781409737273
+                ],
+                "rel_mean_std_hoop": [
+                  0.5524406002467465,
+                  0.8485133774832231
+                ],
+                "energy_error_exact": [
+                  0.029318208670357605,
+                  0.5833388391050217
+                ],
+                "energy_residual_amg": [
+                  0.06591582458525487,
+                  0.6408582004310013
+                ],
+                "physics_residual": [
+                  0.3447853414253246,
+                  0.759618104172418
+                ]
+              },
+              "rel_l2_hoop": {
+                "mean_std_von_mises": [
+                  0.28189306484263693,
+                  0.667620037381484
+                ],
+                "max_std_von_mises": [
+                  0.13632286621239229,
+                  0.5978641580262548
+                ],
+                "rel_mean_std_von_mises": [
+                  0.6045193874123395,
+                  0.8533752429207172
+                ],
+                "mean_std_hoop": [
+                  0.22980685119812586,
+                  0.6361452619468634
+                ],
+                "rel_mean_std_hoop": [
+                  0.6363786963980731,
+                  0.8626728309715198
+                ],
+                "energy_error_exact": [
+                  -0.23155743616867813,
+                  0.30721945096601033
+                ],
+                "energy_residual_amg": [
+                  -0.19526580905353239,
+                  0.3712175321845719
+                ],
+                "physics_residual": [
+                  0.0994165707737154,
+                  0.5775677969596654
+                ]
+              },
+              "peak_hoop_rel_error": {
+                "mean_std_von_mises": [
+                  -0.22204694891840787,
+                  0.32540698517770933
+                ],
+                "max_std_von_mises": [
+                  -0.14499610671589422,
+                  0.39160886924620136
+                ],
+                "rel_mean_std_von_mises": [
+                  -0.05812637745482696,
+                  0.4837799766136612
+                ],
+                "mean_std_hoop": [
+                  -0.32431995963048743,
+                  0.2628989682863137
+                ],
+                "rel_mean_std_hoop": [
+                  -0.07089805115544826,
+                  0.4785430665693157
+                ],
+                "energy_error_exact": [
+                  -0.4602351294112114,
+                  0.11385765809088717
+                ],
+                "energy_residual_amg": [
+                  -0.44516202045993836,
+                  0.11865249864995306
+                ],
+                "physics_residual": [
+                  -0.18816366283184,
+                  0.385201817947523
+                ]
+              }
+            },
+            "coverage": {
+              "surface/hoop_stress": [
+                0.8558032803784853,
+                0.9113101668922003
+              ],
+              "surface/von_mises": [
+                0.8055780768303631,
+                0.8629559813161427
+              ],
+              "volume/displacement": [
+                0.35708622376340804,
+                0.41847132037392626
+              ],
+              "volume/von_mises": [
+                0.8632656146138693,
+                0.8802041392079882
+              ]
+            },
+            "coverage_calibrated": {
+              "surface/hoop_stress": [
+                0.9452296604746062,
+                0.9743429173025222
+              ],
+              "surface/von_mises": [
+                0.9466270458383874,
+                0.970898211378308
+              ],
+              "volume/displacement": [
+                0.9383074918247655,
+                0.9749548783225092
+              ],
+              "volume/von_mises": [
+                0.9511112353444372,
+                0.9590696357745198
+              ]
+            }
+          },
+          "ood": {
+            "rel_l2": {
+              "volume/displacement": [
+                0.08378490017170874,
+                0.10896385987923066
+              ],
+              "volume/von_mises": [
+                0.18183580290964846,
+                0.2106734809854288
+              ],
+              "surface/hoop_stress": [
+                0.42828120312218493,
+                0.4877131783711836
+              ],
+              "surface/von_mises": [
+                0.41029984808669456,
+                0.4722405958966333
+              ]
+            },
+            "qoi": {
+              "max_von_mises_rel_error": [
+                0.26516262392324674,
+                0.35174831747112106
+              ],
+              "argmax_distance": [
+                0.3041933655580487,
+                0.5343029004496488
+              ],
+              "peak_hoop_rel_error": [
+                0.3382429289357414,
+                0.41927749148720406
+              ]
+            },
+            "spearman_by_error": {
+              "rel_l2_von_mises": {
+                "mean_std_von_mises": [
+                  0.2770491596127245,
+                  0.6090137660697343
+                ],
+                "max_std_von_mises": [
+                  0.2227745420298245,
+                  0.5959036659958025
+                ],
+                "rel_mean_std_von_mises": [
+                  0.6181034586249534,
+                  0.8134638294628314
+                ],
+                "mean_std_hoop": [
+                  0.18048042104916154,
+                  0.5362344982412331
+                ],
+                "rel_mean_std_hoop": [
+                  0.6068750723417614,
+                  0.830819912313152
+                ],
+                "energy_error_exact": [
+                  0.26262064503797805,
+                  0.5910492568376466
+                ],
+                "energy_residual_amg": [
+                  0.1951337372514658,
+                  0.5439028490502729
+                ],
+                "physics_residual": [
+                  -0.1776244189414394,
+                  0.19245746322313073
+                ]
+              },
+              "rel_l2_hoop": {
+                "mean_std_von_mises": [
+                  -0.05531032950936777,
+                  0.35183981792902713
+                ],
+                "max_std_von_mises": [
+                  0.15144512320533984,
+                  0.5497266252512688
+                ],
+                "rel_mean_std_von_mises": [
+                  0.24160780911855423,
+                  0.5693100033014196
+                ],
+                "mean_std_hoop": [
+                  -0.07838244948161262,
+                  0.34321816689341256
+                ],
+                "rel_mean_std_hoop": [
+                  0.8295415369479037,
+                  0.9219324988355506
+                ],
+                "energy_error_exact": [
+                  -0.20320933630784938,
+                  0.19196496207935831
+                ],
+                "energy_residual_amg": [
+                  -0.2442479921245663,
+                  0.16351271825996264
+                ],
+                "physics_residual": [
+                  -0.3617423516960527,
+                  0.034940728913937215
+                ]
+              },
+              "peak_hoop_rel_error": {
+                "mean_std_von_mises": [
+                  -0.05521477771952924,
+                  0.3326154700726422
+                ],
+                "max_std_von_mises": [
+                  0.025013344659907535,
+                  0.43645821272694535
+                ],
+                "rel_mean_std_von_mises": [
+                  0.2987290322849535,
+                  0.6112247317233787
+                ],
+                "mean_std_hoop": [
+                  -0.1175992047326346,
+                  0.30197141106278247
+                ],
+                "rel_mean_std_hoop": [
+                  0.806734147377182,
+                  0.8931581529604534
+                ],
+                "energy_error_exact": [
+                  -0.101657938963339,
+                  0.27718738680113353
+                ],
+                "energy_residual_amg": [
+                  -0.15630327650422163,
+                  0.23126502286129924
+                ],
+                "physics_residual": [
+                  -0.23047592056726757,
+                  0.16836658904282606
+                ]
+              }
+            },
+            "coverage": {
+              "surface/hoop_stress": [
+                0.5758555220512438,
+                0.6331660719414298
+              ],
+              "surface/von_mises": [
+                0.6467638750608652,
+                0.6820045935825686
+              ],
+              "volume/displacement": [
+                0.4455964758440846,
+                0.5023164108506064
+              ],
+              "volume/von_mises": [
+                0.7787370718175144,
+                0.8123557343024966
+              ]
+            },
+            "coverage_calibrated": {
+              "surface/hoop_stress": [
+                0.7762844394005913,
+                0.81617547683037
+              ],
+              "surface/von_mises": [
+                0.8433561302100697,
+                0.8689657022958137
+              ],
+              "volume/displacement": [
+                0.9479799726408686,
+                0.9709202067788756
+              ],
+              "volume/von_mises": [
+                0.8985309417727092,
+                0.921155288800377
+              ]
+            }
+          }
+        },
+        "pooled": {
+          "spearman": {
+            "mean_std_von_mises": [
+              0.3606653571470885,
+              0.6086511963441678
+            ],
+            "max_std_von_mises": [
+              0.43425086679582814,
+              0.6716523547604907
+            ],
+            "rel_mean_std_von_mises": [
+              0.709480101485647,
+              0.8520480625175062
+            ],
+            "mean_std_hoop": [
+              0.6036335196714099,
+              0.7636716362633273
+            ],
+            "rel_mean_std_hoop": [
+              0.8268381086805092,
+              0.9160889882035346
+            ],
+            "energy_error_exact": [
+              0.0022329453128508104,
+              0.3062968771588081
+            ],
+            "energy_residual_amg": [
+              -0.055773527526655015,
+              0.23860765830654532
+            ],
+            "physics_residual": [
+              -0.24479451825321058,
+              0.06669252247990551
+            ]
+          }
+        },
+        "auroc_id_vs_ood": {
+          "mean_std_von_mises": [
+            0.5354,
+            0.7232049999999999
+          ],
+          "max_std_von_mises": [
+            0.6385949999999999,
+            0.8058199999999999
+          ],
+          "rel_mean_std_von_mises": [
+            0.7178,
+            0.8632049999999999
+          ],
+          "mean_std_hoop": [
+            0.7908,
+            0.9222
+          ],
+          "rel_mean_std_hoop": [
+            0.9364,
+            0.9988
+          ],
+          "energy_error_exact": [
+            0.323795,
+            0.5256
+          ],
+          "energy_residual_amg": [
+            0.29135000000000005,
+            0.485805
+          ],
+          "physics_residual": [
+            0.249,
+            0.43640999999999996
+          ]
+        }
+      },
+      "calibration": {
+        "split": "val",
+        "n_samples": 50,
+        "target_coverage": 0.9544997361036416,
+        "scale": {
+          "volume/displacement": 5.032118349184651,
+          "volume/von_mises": 1.5619215798718502,
+          "surface/hoop_stress": 1.5952312866551543,
+          "surface/von_mises": 1.8382106646441236
+        }
       }
     }
   },
   "examples": {
-    "id": "A0039",
-    "ood": "C0049"
+    "id": "B0070",
+    "ood": "C0007"
   },
   "benchmark": {
     "hardware": {
@@ -1164,19 +3345,19 @@
       "ood"
     ],
     "median_components_s": {
-      "mesh_s": 0.05548644699592842,
-      "fe_solve_s": 0.1515013509997516,
-      "operator_s": 0.020013150504382793,
-      "ensemble:forward_s": 0.16830989350637537,
+      "mesh_s": 0.055995440000060626,
+      "fe_solve_s": 0.14905251150003096,
+      "operator_s": 0.019664530499994726,
+      "ensemble:forward_s": 0.1845259035046638,
       "ensemble:fe_layer_s": 0.0,
-      "transolver_ensemble:forward_s": 0.106233519007219,
+      "transolver_ensemble:forward_s": 0.10417588049563165,
       "transolver_ensemble:fe_layer_s": 0.0,
-      "fe_stress_ensemble:forward_s": 0.1436470215121517,
-      "fe_stress_ensemble:fe_layer_s": 0.031227559498802293
+      "fe_stress_ensemble:forward_s": 0.14193942301199058,
+      "fe_stress_ensemble:fe_layer_s": 0.030198978510270535
     },
     "pipelines": {
       "fe_reference": {
-        "median_s": 0.20865594699716894,
+        "median_s": 0.20676415449997876,
         "components": [
           "mesh_s",
           "fe_solve_s"
@@ -1184,28 +3365,28 @@
         "speedup_vs_fe": 1.0
       },
       "ensemble": {
-        "median_s": 0.16830989350637537,
+        "median_s": 0.1845259035046638,
         "components": [
           "forward_s"
         ],
-        "speedup_vs_fe": 1.2397129048701188
+        "speedup_vs_fe": 1.1205156055217629
       },
       "transolver_ensemble": {
-        "median_s": 0.106233519007219,
+        "median_s": 0.10417588049563165,
         "components": [
           "forward_s"
         ],
-        "speedup_vs_fe": 1.9641253433672843
+        "speedup_vs_fe": 1.9847603256748945
       },
       "fe_stress_ensemble": {
-        "median_s": 0.24979951351269847,
+        "median_s": 0.24813405351596884,
         "components": [
           "mesh_s",
           "operator_s",
           "forward_s",
           "fe_layer_s"
         ],
-        "speedup_vs_fe": 0.8352936483463648
+        "speedup_vs_fe": 0.8332760117775302
       }
     }
   }

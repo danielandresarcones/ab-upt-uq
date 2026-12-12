@@ -74,6 +74,17 @@ Interfaces between stages (HDF5 layouts, splits, prediction files) are specified
   broadcast to every point as an extra feature (along with boundary type and normal).
 * **Per-sample uncertainty scores**: mean nodal std of von Mises (primary), max nodal std,
   and a load-normalised score (mean std / mean predicted von Mises). All are label-free.
+  Two *local* scores use only the hole boundary, where the stress concentration sits:
+  the mean hoop-stress std, raw and load-normalised. Every score is also rank-correlated
+  with the hole errors (relative L2 of the hoop stress, error of its peak).
+* **Std recalibration**: one scale factor per field, fitted on the validation split as
+  the split-conformal quantile of |true − mean| / std over its nodes, so that ±2σ reaches
+  the nominal Gaussian coverage there. Coverage on ID test and OOD is reported before and
+  after scaling; the validation split also chose the checkpoints, the test splits are
+  untouched.
+* **Confidence intervals**: 95 % percentile bootstrap over the evaluation samples (ID and
+  OOD resampled independently, fixed seed) for every summary in `metrics.json`. They show
+  how much the numbers depend on which test samples were drawn, not on retraining.
 * **Physics residual** (label-free, no ensemble needed): for every sample the assembled
   P2 stiffness matrix K (Dirichlet rows applied) and load vector f are stored; the
   predicted mean displacement is mapped into the FE space with dolfinx interpolation and
@@ -175,62 +186,105 @@ Run `full`, ensemble seeds [0, 1, 2, 3, 4], ID split `test`, OOD split `ood`. No
 
 | Method | Split | n | rel. L2 u | rel. L2 σ_vM | rel. L2 σ_tt (hole) | rel. err. max σ_vM | dist. argmax σ_vM | rel. err. peak abs(σ_tt) |
 |---|---|---|---|---|---|---|---|---|
-| Deep ensemble | ID | 50 | 0.0251 | 0.052 | 0.0681 | 0.0311 | 0.0449 | 0.0251 |
-| Deep ensemble | OOD | 100 | 0.0574 | 0.175 | 0.492 | 0.327 | 0.361 | 0.35 |
+| Deep ensemble | ID | 50 | 0.0251 | 0.0521 | 0.0672 | 0.03 | 0.0447 | 0.0256 |
+| Deep ensemble | OOD | 100 | 0.0567 | 0.174 | 0.488 | 0.328 | 0.371 | 0.347 |
 | Gaussian-NLL head (baseline) | ID | 50 | 0.101 | 0.152 | 0.152 | 0.119 | 0.191 | 0.0611 |
 | Gaussian-NLL head (baseline) | OOD | 100 | 0.136 | 0.218 | 0.507 | 0.328 | 0.349 | 0.342 |
 | Transolver ensemble (baseline) | ID | 50 | 0.0693 | 0.182 | 0.12 | 0.0751 | 0.0939 | 0.0597 |
 | Transolver ensemble (baseline) | OOD | 100 | 0.0861 | 0.203 | 0.458 | 0.272 | 0.176 | 0.333 |
-| AB-UPT + FE stresses (ensemble) | ID | 50 | 0.083 | 0.0812 | 0.0899 | 0.0372 | 0.08 | 0.0384 |
-| AB-UPT + FE stresses (ensemble) | OOD | 100 | 0.0951 | 0.198 | 0.464 | 0.314 | 0.427 | 0.379 |
+| AB-UPT + FE stresses (ensemble) | ID | 50 | 0.083 | 0.0818 | 0.0895 | 0.0372 | 0.0902 | 0.0358 |
+| AB-UPT + FE stresses (ensemble) | OOD | 100 | 0.0955 | 0.196 | 0.458 | 0.309 | 0.417 | 0.38 |
 
 **Uncertainty quality** (ρ against the per-sample relative L2 error of σ_vM; coverage pooled over nodes)
 
 | Method | Split | n | Spearman ρ (mean std) | Spearman ρ (max std) | Spearman ρ (load-norm. std) | Spearman ρ (residual ℓ2) | Spearman ρ (residual energy, AMG) | coverage ±2σ u | coverage ±2σ σ_vM | coverage ±2σ σ_tt (hole) |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Deep ensemble | ID | 50 | 0.70 | 0.64 | 0.89 | 0.59 | 0.64 | 0.897 | 0.895 | 0.828 |
-| Deep ensemble | OOD | 100 | 0.45 | 0.32 | 0.68 | -0.08 | 0.03 | 0.768 | 0.732 | 0.484 |
-| Deep ensemble | ID + OOD | 150 | 0.56 | 0.60 | 0.81 | -0.07 | -0.02 | – | – | – |
+| Deep ensemble | ID | 50 | 0.71 | 0.69 | 0.90 | 0.58 | 0.64 | 0.899 | 0.893 | 0.828 |
+| Deep ensemble | OOD | 100 | 0.45 | 0.31 | 0.70 | -0.07 | 0.05 | 0.770 | 0.736 | 0.493 |
+| Deep ensemble | ID + OOD | 150 | 0.56 | 0.58 | 0.81 | -0.06 | -0.01 | – | – | – |
 | Gaussian-NLL head (baseline) | ID | 50 | 0.54 | 0.38 | 0.65 | 0.47 | 0.54 | 0.992 | 0.982 | 0.986 |
 | Gaussian-NLL head (baseline) | OOD | 100 | 0.13 | 0.11 | 0.36 | 0.06 | 0.13 | 0.991 | 0.947 | 0.764 |
 | Gaussian-NLL head (baseline) | ID + OOD | 150 | 0.06 | -0.01 | 0.39 | 0.11 | 0.16 | – | – | – |
 | Transolver ensemble (baseline) | ID | 50 | 0.46 | 0.54 | 0.58 | 0.50 | 0.62 | 0.789 | 0.655 | 0.545 |
 | Transolver ensemble (baseline) | OOD | 100 | 0.38 | 0.22 | 0.59 | 0.19 | 0.36 | 0.790 | 0.685 | 0.202 |
 | Transolver ensemble (baseline) | ID + OOD | 150 | 0.37 | 0.28 | 0.57 | 0.27 | 0.42 | – | – | – |
-| AB-UPT + FE stresses (ensemble) | ID | 50 | 0.63 | 0.44 | 0.84 | 0.57 | 0.35 | 0.393 | 0.873 | 0.880 |
-| AB-UPT + FE stresses (ensemble) | OOD | 100 | 0.44 | 0.37 | 0.71 | 0.01 | 0.35 | 0.476 | 0.795 | 0.584 |
-| AB-UPT + FE stresses (ensemble) | ID + OOD | 150 | 0.49 | 0.52 | 0.78 | -0.09 | 0.07 | – | – | – |
+| AB-UPT + FE stresses (ensemble) | ID | 50 | 0.63 | 0.54 | 0.85 | 0.58 | 0.38 | 0.388 | 0.872 | 0.884 |
+| AB-UPT + FE stresses (ensemble) | OOD | 100 | 0.46 | 0.42 | 0.73 | 0.01 | 0.38 | 0.475 | 0.796 | 0.605 |
+| AB-UPT + FE stresses (ensemble) | ID + OOD | 150 | 0.50 | 0.57 | 0.79 | -0.09 | 0.09 | – | – | – |
 
 **ID-vs-OOD detection**
 
 | Method | AUROC (mean std) | AUROC (max std) | AUROC (load-norm. std) | AUROC (residual ℓ2) | AUROC (residual energy, AMG) |
 |---|---|---|---|---|---|
-| Deep ensemble | 0.70 | 0.79 | 0.84 | 0.41 | 0.39 |
+| Deep ensemble | 0.69 | 0.78 | 0.84 | 0.42 | 0.40 |
 | Gaussian-NLL head (baseline) | 0.33 | 0.31 | 0.49 | 0.43 | 0.41 |
 | Transolver ensemble (baseline) | 0.39 | 0.35 | 0.49 | 0.42 | 0.42 |
-| AB-UPT + FE stresses (ensemble) | 0.63 | 0.73 | 0.80 | 0.35 | 0.39 |
+| AB-UPT + FE stresses (ensemble) | 0.63 | 0.73 | 0.79 | 0.34 | 0.39 |
+
+**Confidence intervals** (95% percentile bootstrap over the evaluation samples, 2000 resamples, ID and OOD resampled independently; they cover the choice of test samples, not retraining)
+
+| Method | Split | rel. L2 σ_vM | Spearman ρ (mean std) | Spearman ρ (load-norm. std) | AUROC (mean std) | AUROC (load-norm. std) |
+|---|---|---|---|---|---|---|
+| Deep ensemble | ID | 0.0521 [0.0455, 0.0588] | 0.71 [0.54, 0.83] | 0.90 [0.80, 0.94] | – | – |
+| Deep ensemble | OOD | 0.174 [0.161, 0.188] | 0.45 [0.27, 0.60] | 0.70 [0.57, 0.79] | – | – |
+| Deep ensemble | ID + OOD | – | 0.56 [0.43, 0.66] | 0.81 [0.74, 0.87] | 0.69 [0.60, 0.78] | 0.84 [0.78, 0.91] |
+| Gaussian-NLL head (baseline) | ID | 0.152 [0.138, 0.167] | 0.54 [0.27, 0.74] | 0.65 [0.41, 0.81] | – | – |
+| Gaussian-NLL head (baseline) | OOD | 0.218 [0.207, 0.229] | 0.13 [-0.05, 0.32] | 0.36 [0.19, 0.52] | – | – |
+| Gaussian-NLL head (baseline) | ID + OOD | – | 0.06 [-0.10, 0.22] | 0.39 [0.24, 0.53] | 0.33 [0.24, 0.42] | 0.49 [0.40, 0.59] |
+| Transolver ensemble (baseline) | ID | 0.182 [0.169, 0.195] | 0.46 [0.20, 0.67] | 0.58 [0.34, 0.75] | – | – |
+| Transolver ensemble (baseline) | OOD | 0.203 [0.193, 0.213] | 0.38 [0.19, 0.54] | 0.59 [0.42, 0.71] | – | – |
+| Transolver ensemble (baseline) | ID + OOD | – | 0.37 [0.22, 0.50] | 0.57 [0.44, 0.68] | 0.39 [0.30, 0.49] | 0.49 [0.39, 0.61] |
+| AB-UPT + FE stresses (ensemble) | ID | 0.0818 [0.0751, 0.0884] | 0.63 [0.44, 0.76] | 0.85 [0.72, 0.91] | – | – |
+| AB-UPT + FE stresses (ensemble) | OOD | 0.196 [0.182, 0.211] | 0.46 [0.28, 0.61] | 0.73 [0.62, 0.81] | – | – |
+| AB-UPT + FE stresses (ensemble) | ID + OOD | – | 0.50 [0.36, 0.61] | 0.79 [0.71, 0.85] | 0.63 [0.54, 0.72] | 0.79 [0.72, 0.86] |
+
+**Calibration** (one std scale per field fitted on the `val` split, 50 samples, split-conformal quantile for the nominal 0.954 coverage; interval on the calibrated coverage)
+
+| Method | Split | std scale u | std scale σ_vM | std scale σ_tt (hole) | coverage ±2σ u: raw → calibrated | coverage ±2σ σ_vM: raw → calibrated | coverage ±2σ σ_tt (hole): raw → calibrated |
+|---|---|---|---|---|---|---|---|
+| Deep ensemble | ID | 1.43 | 1.41 | 2.15 | 0.899 → 0.956 [0.938, 0.970] | 0.893 → 0.954 [0.946, 0.961] | 0.828 → 0.976 [0.966, 0.985] |
+| Deep ensemble | OOD | 1.43 | 1.41 | 2.15 | 0.770 → 0.858 [0.825, 0.883] | 0.736 → 0.836 [0.816, 0.855] | 0.493 → 0.842 [0.821, 0.862] |
+| Gaussian-NLL head (baseline) | ID | 0.481 | 0.75 | 0.672 | 0.992 → 0.931 [0.903, 0.955] | 0.982 → 0.947 [0.935, 0.959] | 0.986 → 0.950 [0.925, 0.972] |
+| Gaussian-NLL head (baseline) | OOD | 0.481 | 0.75 | 0.672 | 0.991 → 0.900 [0.879, 0.919] | 0.947 → 0.893 [0.879, 0.906] | 0.764 → 0.607 [0.560, 0.653] |
+| Transolver ensemble (baseline) | ID | 1.98 | 3.2 | 5.09 | 0.789 → 0.946 [0.927, 0.962] | 0.655 → 0.947 [0.937, 0.956] | 0.545 → 0.965 [0.945, 0.982] |
+| Transolver ensemble (baseline) | OOD | 1.98 | 3.2 | 5.09 | 0.790 → 0.946 [0.932, 0.957] | 0.685 → 0.958 [0.952, 0.963] | 0.202 → 0.691 [0.650, 0.727] |
+| AB-UPT + FE stresses (ensemble) | ID | 5.03 | 1.56 | 1.6 | 0.388 → 0.960 [0.938, 0.975] | 0.872 → 0.955 [0.951, 0.959] | 0.884 → 0.960 [0.945, 0.974] |
+| AB-UPT + FE stresses (ensemble) | OOD | 5.03 | 1.56 | 1.6 | 0.475 → 0.960 [0.948, 0.971] | 0.796 → 0.911 [0.899, 0.921] | 0.605 → 0.796 [0.776, 0.816] |
+
+**Local (hole) uncertainty** (Spearman ρ of plate-wide and hole-boundary scores against the hole errors; AUROC for ID vs OOD, shown once per method)
+
+| Method | Split | ρ vs rel. L2 σ_tt: load-norm. std σ_vM (plate) | ρ vs rel. L2 σ_tt: std σ_tt (hole) | ρ vs rel. L2 σ_tt: load-norm. std σ_tt (hole) | ρ vs err. peak abs(σ_tt): load-norm. std σ_vM (plate) | ρ vs err. peak abs(σ_tt): std σ_tt (hole) | ρ vs err. peak abs(σ_tt): load-norm. std σ_tt (hole) | AUROC: std σ_tt (hole) | AUROC: load-norm. std σ_tt (hole) |
+|---|---|---|---|---|---|---|---|---|---|
+| Deep ensemble | ID | 0.85 [0.74, 0.90] | 0.76 [0.59, 0.87] | 0.91 [0.82, 0.95] | 0.39 [0.10, 0.61] | 0.44 [0.15, 0.66] | 0.38 [0.12, 0.61] | 0.94 [0.89, 0.98] | 0.98 [0.94, 1.00] |
+| Deep ensemble | OOD | 0.29 [0.12, 0.46] | 0.44 [0.27, 0.60] | 0.79 [0.69, 0.87] | 0.37 [0.21, 0.53] | 0.32 [0.14, 0.50] | 0.66 [0.54, 0.76] | – | – |
+| Gaussian-NLL head (baseline) | ID | 0.40 [0.10, 0.64] | 0.50 [0.26, 0.70] | 0.40 [0.13, 0.62] | 0.06 [-0.23, 0.34] | 0.45 [0.21, 0.64] | -0.01 [-0.30, 0.26] | 0.52 [0.42, 0.62] | 0.77 [0.68, 0.84] |
+| Gaussian-NLL head (baseline) | OOD | 0.02 [-0.18, 0.22] | 0.01 [-0.22, 0.23] | 0.41 [0.23, 0.56] | 0.07 [-0.14, 0.27] | -0.08 [-0.31, 0.12] | 0.36 [0.17, 0.52] | – | – |
+| Transolver ensemble (baseline) | ID | 0.24 [-0.03, 0.48] | 0.37 [0.09, 0.58] | 0.44 [0.19, 0.65] | 0.39 [0.09, 0.64] | 0.30 [-0.03, 0.58] | 0.14 [-0.19, 0.41] | 0.48 [0.37, 0.57] | 0.63 [0.54, 0.71] |
+| Transolver ensemble (baseline) | OOD | 0.19 [-0.03, 0.39] | 0.03 [-0.18, 0.24] | 0.15 [-0.05, 0.36] | 0.26 [0.07, 0.42] | -0.02 [-0.23, 0.19] | 0.46 [0.26, 0.64] | – | – |
+| AB-UPT + FE stresses (ensemble) | ID | 0.76 [0.60, 0.85] | 0.47 [0.23, 0.64] | 0.78 [0.64, 0.86] | 0.21 [-0.06, 0.48] | -0.02 [-0.32, 0.26] | 0.22 [-0.07, 0.48] | 0.86 [0.79, 0.92] | 0.97 [0.94, 1.00] |
+| AB-UPT + FE stresses (ensemble) | OOD | 0.41 [0.24, 0.57] | 0.14 [-0.08, 0.34] | 0.89 [0.83, 0.92] | 0.47 [0.30, 0.61] | 0.09 [-0.12, 0.30] | 0.86 [0.81, 0.89] | – | – |
 
 **Inference cost** (median over 20 samples of test, ood; CPU `13th Gen Intel(R) Core(TM) i7-13620H` single-threaded for FE work, GPU `NVIDIA GeForce RTX 5050 Laptop GPU`)
 
 | Pipeline | median time per sample [s] | speed-up vs FE | components |
 |---|---|---|---|
-| FE solve (reference) | 0.209 | 1x | meshing + FE assembly + solve + stress projection |
-| Deep ensemble | 0.168 | 1.24x | network forward passes (all members) |
-| Transolver ensemble (baseline) | 0.106 | 1.96x | network forward passes (all members) |
-| AB-UPT + FE stresses (ensemble) | 0.25 | 0.835x | meshing + assembly of M, C + network forward passes (all members) + FE stress layer (all members) |
+| FE solve (reference) | 0.207 | 1x | meshing + FE assembly + solve + stress projection |
+| Deep ensemble | 0.185 | 1.12x | network forward passes (all members) |
+| Transolver ensemble (baseline) | 0.104 | 1.98x | network forward passes (all members) |
+| AB-UPT + FE stresses (ensemble) | 0.248 | 0.833x | meshing + assembly of M, C + network forward passes (all members) + FE stress layer (all members) |
 
 **Energy-norm check** (AMG estimate vs exact energy-norm error; the exact error uses the FE solution and is the ceiling of any energy-norm indicator)
 
 | Method | Split | effectivity AMG / exact, median [min, max] | Spearman ρ (exact energy err., reference) | median exact energy err. | median bf16 floor | median time AMG [s] | median time LU [s] |
 |---|---|---|---|---|---|---|---|
-| Deep ensemble | ID | 1.62 [1.46, 1.90] | 0.65 | 0.715 | 0.399 | 0.037 | 0.075 |
-| Deep ensemble | OOD | 1.58 [1.43, 1.80] | 0.07 | 0.659 | 0.373 | 0.034 | 0.068 |
-| Gaussian-NLL head (baseline) | ID | 1.61 [1.45, 1.98] | 0.54 | 2.4 | 0.399 | 0.037 | 0.074 |
+| Deep ensemble | ID | 1.62 [1.46, 1.89] | 0.67 | 0.7 | 0.399 | 0.037 | 0.077 |
+| Deep ensemble | OOD | 1.57 [1.43, 1.81] | 0.09 | 0.653 | 0.373 | 0.034 | 0.067 |
+| Gaussian-NLL head (baseline) | ID | 1.61 [1.45, 1.98] | 0.54 | 2.4 | 0.399 | 0.036 | 0.073 |
 | Gaussian-NLL head (baseline) | OOD | 1.62 [1.47, 1.84] | 0.09 | 2.13 | 0.373 | 0.034 | 0.067 |
-| Transolver ensemble (baseline) | ID | 1.69 [1.56, 2.09] | 0.60 | 3.35 | 0.399 | 0.037 | 0.073 |
+| Transolver ensemble (baseline) | ID | 1.69 [1.56, 2.09] | 0.60 | 3.35 | 0.399 | 0.036 | 0.073 |
 | Transolver ensemble (baseline) | OOD | 1.69 [1.53, 1.92] | 0.33 | 3.13 | 0.373 | 0.033 | 0.067 |
-| AB-UPT + FE stresses (ensemble) | ID | 1.23 [1.14, 1.61] | 0.29 | 0.457 | 0.399 | 0.036 | 0.073 |
-| AB-UPT + FE stresses (ensemble) | OOD | 1.20 [1.11, 1.41] | 0.41 | 0.431 | 0.373 | 0.033 | 0.067 |
+| AB-UPT + FE stresses (ensemble) | ID | 1.23 [1.14, 1.60] | 0.32 | 0.456 | 0.399 | 0.036 | 0.074 |
+| AB-UPT + FE stresses (ensemble) | OOD | 1.20 [1.11, 1.40] | 0.44 | 0.437 | 0.373 | 0.034 | 0.067 |
 <!-- results:end -->
 
 ![Load-normalised uncertainty vs. error](results/figures/key_uncertainty_vs_error_normalised.png)
@@ -300,6 +354,25 @@ Qualitative reading of the tables and figures above; every number is in the tabl
   residual meaningful requires stresses derived from û through the FE operators (next
   bullet). The ensemble std, in particular its load-normalised version, is the better
   label-free signal in this setting.
+* **Many differences are within the sampling noise, the main ones are not.** The
+  bootstrap intervals of the ID rank correlations are wide (50 test samples), and the
+  plain and FE-stress ensembles overlap on almost every rank correlation and AUROC (the
+  exception: the FE-stress hole score ranks the OOD peak hoop-stress error better). The gaps between the
+  AB-UPT ensembles and both baselines in ID accuracy and in ID/OOD separation are well
+  outside the intervals.
+* **Recalibration fixes ID coverage, not OOD coverage.** One std scale per field,
+  fitted on the validation split, brings every method close to nominal coverage on the
+  ID test set (the ensembles' spreads are widened, the Gaussian-NLL intervals narrowed). On OOD
+  samples the AB-UPT ensemble stays below nominal for every field, and every method stays
+  well below nominal for the hoop stress at the hole: the ID calibration does not
+  transfer to the shifted geometry where it matters most.
+* **Looking at the hole is the strongest label-free signal.** The load-normalised hoop
+  stress std on the hole boundary separates OOD from ID almost perfectly for both AB-UPT
+  ensembles and ranks the per-sample hoop-stress error on OOD samples much better than the
+  plate-wide score. Per-family checks give the same picture for one-hole and
+  two-hole ID plates, so it is not a hole-count artefact. Caveat: this OOD shift changes
+  only the hole, so a hole score is the natural detector for it; a shift elsewhere
+  (loads, outer boundary) would need its own local score. Neither baseline gets close.
 * **Deriving the stresses through the FE operators does not pay off here.** The
   fine-tuned FE-stress ensemble is less accurate than the plain ensemble on every ID
   metric, including displacement, and OOD it is mixed: slightly better on hoop stress and
@@ -328,7 +401,20 @@ Qualitative reading of the tables and figures above; every number is in the tabl
   conclusions about OOD detection are specific to this geometry shift (ellipses) and may
   not carry over to other shifts.
 * **Single evaluation run.** Metrics come from one realisation of the data and of the
-  ensemble seeds; no confidence intervals over repeated runs.
+  ensemble seeds. The bootstrap intervals cover the choice of test samples only, not
+  retraining (other data draws or member seeds).
+* **Bit-reproducible data, not bit-reproducible models.** All seeds are fixed and the
+  data pipeline is deterministic, but GPU training is not: retraining a member with the
+  same seed gives a noticeably different AB-UPT member (non-deterministic CUDA kernels;
+  the Transolver retrains almost exactly). Replacing one plain member this way (with the
+  FE-stress member fine-tuned from it) moved errors, AUROCs and the load-normalised rank
+  correlations by a few hundredths at most, single rank correlations by up to about 0.1,
+  and none of the conclusions, so a rerun from `snakemake` reproduces the conclusions, not
+  the exact numbers.
+* **Calibration is ID-only.** The std scales are fitted on ID validation samples, so
+  the conformal coverage argument holds only for exchangeable (ID) data, and only
+  approximately, because nodes of one sample are correlated. Nothing is guaranteed OOD,
+  and the tables show it does not hold there.
 * **Baseline not tuned.** The Gaussian-NLL head uses recipe defaults and β = 0.5 without a
   sweep; a tuned baseline could do better. The baseline is also a single model, so its
   accuracy is compared with a 5-model ensemble mean. The Transolver baseline is likewise
@@ -345,7 +431,9 @@ Qualitative reading of the tables and figures above; every number is in the tabl
   with TF32 matmuls, the others in bf16. Its unused stress heads still count in the
   parameter count.
 * **Uncertainty scores are summaries.** Per-sample scores average nodal std over the whole
-  plate; the most important failures (stress concentrations at the hole) are local.
+  plate or the whole hole boundary. The hole scores capture the local failures of this
+  shift, but no score localises the error within a sample, and the std of the QoIs
+  themselves (e.g. of the predicted peak stress) is not evaluated.
 * **Boundary conditions deviate from a single pinned support** (parabolic left-edge shear,
   see *Problem*); the domain-wide max von Mises therefore sits at the bending root corner
   in some samples rather than at the hole.
