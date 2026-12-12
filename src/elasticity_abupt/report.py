@@ -32,6 +32,23 @@ def fmt(value: float | None, spec: str = ".3g") -> str:
     return format(value, spec)
 
 
+def fmt_ci(value: float | None, ci: Sequence[float | None] | None, spec: str = ".2f") -> str:
+    """``value [low, high]``; just ``value`` when no interval is available."""
+    if not ci:
+        return fmt(value, spec)
+    return f"{fmt(value, spec)} [{fmt(ci[0], spec)}, {fmt(ci[1], spec)}]"
+
+
+def _ci(res: dict, *path: str) -> list[float | None] | None:
+    """Bootstrap interval at ``res["ci"][path...]`` or ``None`` if absent."""
+    node = res.get("ci")
+    for key in path:
+        if not isinstance(node, dict) or key not in node:
+            return None
+        node = node[key]
+    return node
+
+
 def _table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> list[str]:
     lines = ["| " + " | ".join(header) + " |", "|" + "|".join("---" for _ in header) + "|"]
     lines += ["| " + " | ".join(row) + " |" for row in rows]
@@ -152,6 +169,132 @@ def energy_table(metrics: dict) -> list[str]:
     return _table(header, rows) if rows else []
 
 
+def ci_table(metrics: dict) -> list[str]:
+    """Headline numbers with bootstrap intervals: von Mises error, rank correlation and
+    ID-vs-OOD AUROC of the primary and load-normalised scores. Empty without ``ci``."""
+    header = [
+        "Method", "Split", "rel. L2 σ_vM", "Spearman ρ (mean std)",
+        "Spearman ρ (load-norm. std)", "AUROC (mean std)", "AUROC (load-norm. std)",
+    ]  # fmt: skip
+    rows = []
+    for method in metrics["methods"]:
+        res = metrics["results"][method]
+        if "ci" not in res:
+            continue
+        for split in ("id", "ood", "pooled"):
+            s = res["pooled"] if split == "pooled" else res["splits"][split]
+            ci_root = ("pooled",) if split == "pooled" else ("splits", split)
+            rho = s["spearman"] if split == "pooled" else s["spearman_by_error"]["rel_l2_von_mises"]
+            rho_path = (
+                ("spearman",) if split == "pooled" else ("spearman_by_error", "rel_l2_von_mises")
+            )
+            auroc = res["auroc_id_vs_ood"]
+            rows.append(
+                [
+                    method_label(method),
+                    SPLIT_LABELS[split],
+                    "–"
+                    if split == "pooled"
+                    else fmt_ci(
+                        s["rel_l2"]["volume/von_mises"]["mean"],
+                        _ci(res, *ci_root, "rel_l2", "volume/von_mises"),
+                        ".3g",
+                    ),
+                    *(
+                        fmt_ci(rho[sc], _ci(res, *ci_root, *rho_path, sc))
+                        for sc in ("mean_std_von_mises", "rel_mean_std_von_mises")
+                    ),
+                    *(
+                        fmt_ci(auroc[sc], _ci(res, "auroc_id_vs_ood", sc))
+                        if split == "pooled"
+                        else "–"
+                        for sc in ("mean_std_von_mises", "rel_mean_std_von_mises")
+                    ),
+                ]
+            )
+    return _table(header, rows) if rows else []
+
+
+def calibration_table(metrics: dict) -> list[str]:
+    """Per method and split: fitted std scale and node coverage before -> after scaling
+    (with the bootstrap interval of the calibrated coverage). Empty without calibration."""
+    k = fmt(metrics["coverage_k"])
+    header = [
+        "Method", "Split", *(f"std scale {n}" for n in COVERAGE_FIELDS.values()),
+        *(f"coverage ±{k}σ {n}: raw → calibrated" for n in COVERAGE_FIELDS.values()),
+    ]  # fmt: skip
+    rows = []
+    for method in metrics["methods"]:
+        res = metrics["results"][method]
+        if "calibration" not in res:
+            continue
+        scale = res["calibration"]["scale"]
+        for split in ("id", "ood"):
+            s = res["splits"][split]
+            rows.append(
+                [
+                    method_label(method),
+                    SPLIT_LABELS[split],
+                    *(fmt(scale.get(f), ".3g") for f in COVERAGE_FIELDS),
+                    *(
+                        f"{fmt(s['coverage'][f], '.3f')} → "
+                        + fmt_ci(
+                            s.get("coverage_calibrated", {}).get(f),
+                            _ci(res, "splits", split, "coverage_calibrated", f),
+                            ".3f",
+                        )
+                        for f in COVERAGE_FIELDS
+                    ),
+                ]
+            )
+    return _table(header, rows) if rows else []
+
+
+#: Scores shown in the local-uncertainty table: (score key, column label).
+LOCAL_SCORES: tuple[tuple[str, str], ...] = (
+    ("rel_mean_std_von_mises", "load-norm. std σ_vM (plate)"),
+    ("mean_std_hoop", "std σ_tt (hole)"),
+    ("rel_mean_std_hoop", "load-norm. std σ_tt (hole)"),
+)
+
+
+def local_table(metrics: dict) -> list[str]:
+    """Per method and split: Spearman ρ of plate-wide vs hole-boundary scores against the
+    hole errors, and the AUROC of the hole scores. Empty if no hole scores were computed."""
+    header = [
+        "Method", "Split",
+        *(f"ρ vs rel. L2 σ_tt: {label}" for _, label in LOCAL_SCORES),
+        *(f"ρ vs err. peak abs(σ_tt): {label}" for _, label in LOCAL_SCORES),
+        *(f"AUROC: {label}" for _, label in LOCAL_SCORES[1:]),
+    ]  # fmt: skip
+    rows = []
+    for method in metrics["methods"]:
+        res = metrics["results"][method]
+        for split in ("id", "ood"):
+            by_error = res["splits"][split].get("spearman_by_error")
+            if not by_error or "rel_mean_std_hoop" not in by_error["rel_l2_hoop"]:
+                continue
+            path = ("splits", split, "spearman_by_error")
+            rows.append(
+                [
+                    method_label(method),
+                    SPLIT_LABELS[split],
+                    *(
+                        fmt_ci(by_error[target][sc], _ci(res, *path, target, sc))
+                        for target in ("rel_l2_hoop", "peak_hoop_rel_error")
+                        for sc, _ in LOCAL_SCORES
+                    ),
+                    *(
+                        fmt_ci(res["auroc_id_vs_ood"][sc], _ci(res, "auroc_id_vs_ood", sc))
+                        if split == "id"
+                        else "–"
+                        for sc, _ in LOCAL_SCORES[1:]
+                    ),
+                ]
+            )
+    return _table(header, rows) if rows else []
+
+
 PIPELINE_LABELS = {
     "fe_reference": "FE solve (reference)",
     "ensemble": "Deep ensemble",
@@ -209,6 +352,43 @@ def render_results_table(metrics: dict) -> str:
         "",
         *auroc_table(metrics),
     ]
+    ci = ci_table(metrics)
+    if ci:
+        first = next(metrics["results"][m]["ci"] for m in metrics["methods"])
+        lines += [
+            "",
+            f"**Confidence intervals** ({fmt(100 * first['confidence'], '.0f')}% percentile "
+            f"bootstrap over the evaluation samples, {first['n_resamples']} resamples, ID and "
+            "OOD resampled independently; they cover the choice of test samples, not "
+            "retraining)",
+            "",
+            *ci,
+        ]
+    calib = calibration_table(metrics)
+    if calib:
+        first = next(
+            metrics["results"][m]["calibration"]
+            for m in metrics["methods"]
+            if "calibration" in metrics["results"][m]
+        )
+        lines += [
+            "",
+            f"**Calibration** (one std scale per field fitted on the `{first['split']}` split, "
+            f"{first['n_samples']} samples, split-conformal quantile for the nominal "
+            f"{fmt(first['target_coverage'], '.3f')} coverage; interval on the calibrated "
+            "coverage)",
+            "",
+            *calib,
+        ]
+    local = local_table(metrics)
+    if local:
+        lines += [
+            "",
+            "**Local (hole) uncertainty** (Spearman ρ of plate-wide and hole-boundary scores "
+            "against the hole errors; AUROC for ID vs OOD, shown once per method)",
+            "",
+            *local,
+        ]
     bench = benchmark_table(metrics)
     if bench:
         hw = metrics["benchmark"]["hardware"]

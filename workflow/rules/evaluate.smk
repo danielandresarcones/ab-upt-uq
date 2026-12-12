@@ -9,6 +9,10 @@ EVAL = config["evaluation"]
 ENSEMBLE_SEEDS = config["ensemble"]["seeds"]
 EVAL_METHODS = EVAL["methods"]
 EVAL_SPLITS = [EVAL["id_split"], EVAL["ood_split"]]
+CALIBRATION_SPLIT = EVAL.get("calibration_split")
+# Ensembles are also aggregated on the calibration split (std recalibration input).
+AGG_SPLITS = EVAL_SPLITS + ([CALIBRATION_SPLIT] if CALIBRATION_SPLIT else [])
+BOOT = EVAL.get("bootstrap", {})
 RESIDUAL = bool(EVAL.get("physics_residual", False))
 BENCHMARK = config["benchmark"]
 KEY_FIGURES = [
@@ -32,7 +36,7 @@ rule aggregate_ensemble:
         f"{RESULTS}/methods/ensemble/done.txt",
     params:
         seeds=" ".join(str(s) for s in ENSEMBLE_SEEDS),
-        splits=" ".join(EVAL_SPLITS),
+        splits=" ".join(AGG_SPLITS),
         ddof=config["ensemble"].get("std_ddof", 0),
     log:
         f"{RESULTS}/logs/aggregate_ensemble.log",
@@ -54,7 +58,7 @@ rule aggregate_transolver_ensemble:
         f"{RESULTS}/methods/transolver_ensemble/done.txt",
     params:
         seeds=" ".join(str(s) for s in ENSEMBLE_SEEDS),
-        splits=" ".join(EVAL_SPLITS),
+        splits=" ".join(AGG_SPLITS),
         ddof=config["ensemble"].get("std_ddof", 0),
     log:
         f"{RESULTS}/logs/aggregate_transolver_ensemble.log",
@@ -77,7 +81,7 @@ rule aggregate_fe_stress_ensemble:
         f"{RESULTS}/methods/fe_stress_ensemble/done.txt",
     params:
         seeds=" ".join(str(s) for s in ENSEMBLE_SEEDS),
-        splits=" ".join(EVAL_SPLITS),
+        splits=" ".join(AGG_SPLITS),
         ddof=config["ensemble"].get("std_ddof", 0),
     log:
         f"{RESULTS}/logs/aggregate_fe_stress_ensemble.log",
@@ -159,6 +163,12 @@ rule evaluate:
         " --coverage-k {EVAL[coverage_k]} --id-split {EVAL[id_split]}"
         " --ood-split {EVAL[ood_split]} --run-name {RUN} --benchmark {input.benchmark}"
         +(" --residual" if RESIDUAL else "")
+        +(f" --calibration-split {CALIBRATION_SPLIT}" if CALIBRATION_SPLIT else "")
+        +(
+            f" --bootstrap {BOOT.get('n_resamples',0)}"
+            f" --bootstrap-confidence {BOOT.get('confidence',0.95)}"
+            f" --bootstrap-seed {BOOT.get('seed',0)}"
+        )
         +" > {log} 2>&1"
 
 

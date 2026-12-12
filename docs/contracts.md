@@ -97,6 +97,13 @@ Ground truth is always read from the raw sample file, never duplicated.
 
 * `results/{run}/metrics.json`, `results/{run}/per_sample/{method}.csv` and `results/{run}/figures/*.png`
   (final copies promoted to `results/metrics.json`, `results/figures/`).
+* `metrics.json` per method (`results.{method}`), besides the per-split summaries:
+  `splits.*.spearman_by_error` (every score against the von Mises, hoop and peak-hoop
+  errors), `splits.*.coverage_calibrated` and `calibration` (per-field std scale fitted on
+  `evaluation.calibration_split`; the ensembles are therefore also aggregated on that split),
+  and `ci` (bootstrap intervals `[low, high]` mirroring the summaries' structure:
+  `ci.splits.*.{rel_l2, qoi, spearman_by_error, coverage, coverage_calibrated}`,
+  `ci.pooled.spearman`, `ci.auroc_id_vs_ood`).
 
 ## 7. UQ method outputs — `results/{run}/methods/{method}/{split}/{sample_id}.h5`
 

@@ -151,3 +151,8 @@ evaluation:
   amg_cycles: 1            # V-cycles in the AMG energy-norm (dual-norm) residual estimate
   id_split: test        # in-distribution evaluation split
   ood_split: ood        # out-of-distribution evaluation split
+  calibration_split: val   # per-field std scale fitted here (split conformal); null = off
+  bootstrap:              # percentile CIs over evaluation samples (ID, OOD resampled apart)
+    n_resamples: 2000     # 0 = no confidence intervals
+    confidence: 0.95
+    seed: 0
