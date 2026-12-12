@@ -241,6 +241,7 @@ results/figures/*
 !results/figures/residual_vs_std.png
 !results/figures/energy_norm_check.png
 !results/figures/examples_id_ood.png
+!results/figures/finetune_vs_k.png
 !results/metrics.json
 !results/results_table.md
 # Agent worktrees

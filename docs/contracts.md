@@ -69,6 +69,7 @@ only by `elasticity_abupt.dataset.ElasticityDataset`.
   outward normal, zero inside) and `surface_normals (Nh, 2)`. Row order = raw
   `boundary/node_ids`, `hole/node_ids` and `mesh/nodes` respectively.
 * `index.json`: `{"splits": {split: [ids]}, "counts": {id: {n_nodes, n_hole, n_boundary}}}`.
+  The fine-tuning experiment adds `index_finetune.json`, a superset (§11).
 
 `norm_stats.json` (§3) uses Noether's `FieldNormalizer` keys: `raw_pos_min`/`raw_pos_max`
 (scalar, all coordinates) and `{key}_mean`/`{key}_std` per component for the field keys
@@ -180,3 +181,26 @@ and timings as per-sample diagnostics (`metrics.json`: `splits.*.diagnostics`).
 * `results/{run}/benchmark.json` (`elasticity_abupt.benchmark`): `hardware`,
   `median_components_s`, `pipelines.{name}.{median_s, components, speedup_vs_fe}` and
   per-sample `samples`; embedded (without `samples`) in `metrics.json` as `benchmark`.
+
+## 11. Few-shot fine-tuning experiment
+
+* `data/{run}/raw/C/C{pool_start..}.h5`: a new pool of family-C samples (§1 layout, rule
+  `generate_sample`), indices `finetune.pool_start .. pool_start + pool_size - 1`,
+  disjoint from the OOD split.
+* `data/{run}/splits_finetune.json` (`elasticity_abupt.finetune splits`): `pool`,
+  `ft_val` (model selection), `ft_train` (permutation order; shot `k` = its first `k`),
+  and per shot (string keys) `shots`, `repeats` and `train` (A+B training split, then
+  the `k` C samples repeated `repeats` times). `splits.json` is not modified.
+* `data/{run}/noether/index_finetune.json` (`elasticity_abupt.finetune export`): §4
+  `index.json` plus the splits `ft_val` and `ft_train_k{k}` and the pool's counts; the
+  pool's `.pt` files are written next to the others. `norm_stats.json` (A+B train) is
+  reused unchanged. `ElasticityDataset` reads it via `index_file`.
+* `results/{run}/models/finetune_k{k}_seed{seed}/`: fine-tuned from `models/seed{seed}`
+  (best val checkpoint), selected on `ft_val`; `train_summary.json` adds `finetune`
+  (`shots`, `train_split`, `distinct_train_samples`, `lr`).
+* `results/{run}/predictions_finetune_k{k}/seed{seed}/{split}/{sample_id}.h5`: §5 layout,
+  aggregated like §7 into `methods/finetune_k{k}` (`k = 0` is `methods/ensemble`).
+* `results/{run}/finetune/finetune.json` (`elasticity_abupt.finetune_eval`): `shots`,
+  `methods`, `pool`, `repeats` and per shot `results.{k}` = the §6 per-method summary
+  (incl. `ci`, `calibration`) plus `spread_to_error.{id,ood}.{field}` = `{ratio, ci}`.
+  Embedded in `metrics.json` as `finetune`.

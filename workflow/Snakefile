@@ -27,6 +27,7 @@ RESULTS = f"results/{RUN}"
 include: "rules/data.smk"
 include: "rules/train.smk"
 include: "rules/evaluate.smk"
+include: "rules/finetune.smk"
 
 
 rule all:

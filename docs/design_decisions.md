@@ -195,3 +195,29 @@ loss far from converged (0.22 vs. 0.077 for the plain member).
 - Recalibration tests whether ID-fitted calibration transfers OOD; conformal guarantees
   assume exchangeability.
 - The failures of this shift are local to the hole.
+
+### D19. Few-shot fine-tuning to the OOD family: new pool, replay, collapse diagnostic
+**Choice.**
+- A *new* pool of 50 family-C samples (indices 100–149): 10 for model selection
+  (`ft_val`), 40 for fine-tuning, used in nested shots k ∈ {5, 10, 20, 40}. The OOD test
+  set C0000–C0099 stays the test set; splits, normalisation statistics and the Noether
+  index of the main experiment are untouched (the pool has its own index, a superset).
+- Every member is fine-tuned from its own plain checkpoint on the k C samples **plus
+  replay of the A+B training split**, the C samples repeated so that about half of every
+  epoch is family C (`finetune.c_fraction`).
+- Each k is an ordinary UQ method (`finetune_k{k}`), evaluated with the unchanged method
+  evaluation; one diagnostic is added: the spread-to-error ratio (mean nodal std / mean
+  nodal absolute error) on OOD and ID.
+- The schedule (lr, C fraction, epochs) was chosen by a small sweep on seed 0 with k = 5
+  and k = 40, on the `ft_val` loss only (see the development history).
+
+**Why.**
+- A new pool keeps every existing result valid and gives a clean test: the OOD numbers
+  at k = 0 and at k > 0 come from the same 100 test samples.
+- Replay separates adaptation from forgetting: without it, the ID error after
+  fine-tuning would mix both. Oversampling keeps the share of C gradient steps (and the
+  epoch length) the same for every k, so the shots differ only in how many *distinct*
+  C geometries the model sees.
+- Fine-tuning all members from different checkpoints on the same few samples can pull
+  them onto one answer; the ratio shows whether the spread shrinks faster than the error
+  (members collapse, confidently wrong) or in step with it.

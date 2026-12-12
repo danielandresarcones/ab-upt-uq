@@ -329,6 +329,84 @@ def benchmark_table(metrics: dict) -> list[str]:
     return _table(header, rows)
 
 
+VM, HOOP = "volume/von_mises", "surface/hoop_stress"
+
+
+def _finetune_rows(ft: dict) -> list[tuple[int, dict]]:
+    return [(int(k), ft["results"][str(k)]) for k in ft["shots"]]
+
+
+def finetune_accuracy_table(metrics: dict) -> list[str]:
+    """Fine-tuning experiment: errors against the number of C shots k (mean [CI])."""
+    ft = metrics.get("finetune")
+    if not ft:
+        return []
+    header = [
+        "k (C samples)", "OOD rel. L2 σ_vM", "OOD rel. L2 σ_tt (hole)",
+        "OOD rel. err. peak abs(σ_tt)", "ID rel. L2 σ_vM (forgetting)",
+    ]  # fmt: skip
+    rows = []
+    for k, res in _finetune_rows(ft):
+        ood, idd = res["splits"]["ood"], res["splits"]["id"]
+        rows.append(
+            [
+                str(k),
+                fmt_ci(ood["rel_l2"][VM]["mean"], _ci(res, "splits", "ood", "rel_l2", VM), ".3f"),
+                fmt_ci(
+                    ood["rel_l2"][HOOP]["mean"], _ci(res, "splits", "ood", "rel_l2", HOOP), ".3f"
+                ),
+                fmt_ci(
+                    ood["qoi"]["peak_hoop_rel_error"]["mean"],
+                    _ci(res, "splits", "ood", "qoi", "peak_hoop_rel_error"),
+                    ".3f",
+                ),
+                fmt_ci(idd["rel_l2"][VM]["mean"], _ci(res, "splits", "id", "rel_l2", VM), ".3f"),
+            ]
+        )
+    return _table(header, rows)
+
+
+def finetune_uncertainty_table(metrics: dict) -> list[str]:
+    """Fine-tuning experiment: spread-to-error ratio, ranking and coverage on OOD vs k."""
+    ft = metrics.get("finetune")
+    if not ft:
+        return []
+    cov = f"±{fmt(ft['coverage_k'])}σ"
+    header = [
+        "k", "OOD std / abs(error) σ_vM", "OOD std / abs(error) σ_tt", "OOD ρ σ_vM (load-norm.)",
+        "OOD ρ σ_tt (load-norm.)", f"OOD coverage {cov} σ_vM raw → recal.",
+        f"OOD coverage {cov} σ_tt raw → recal.", "AUROC (load-norm. std)",
+    ]  # fmt: skip
+    rows = []
+    for k, res in _finetune_rows(ft):
+        ood = res["splits"]["ood"]
+        ratio = res["spread_to_error"]["ood"]
+        sp = ood["spearman_by_error"]
+        sp_ci = ("splits", "ood", "spearman_by_error")
+        rows.append(
+            [
+                str(k),
+                fmt_ci(ratio[VM]["ratio"], ratio[VM].get("ci"), ".3g"),
+                fmt_ci(ratio[HOOP]["ratio"], ratio[HOOP].get("ci"), ".3g"),
+                fmt_ci(
+                    sp["rel_l2_von_mises"]["rel_mean_std_von_mises"],
+                    _ci(res, *sp_ci, "rel_l2_von_mises", "rel_mean_std_von_mises"),
+                ),
+                fmt_ci(
+                    sp["rel_l2_hoop"]["rel_mean_std_hoop"],
+                    _ci(res, *sp_ci, "rel_l2_hoop", "rel_mean_std_hoop"),
+                ),
+                *(
+                    f"{fmt(ood['coverage'][f], '.3f')} → "
+                    f"{fmt(ood.get('coverage_calibrated', {}).get(f), '.3f')}"
+                    for f in (VM, HOOP)
+                ),
+                fmt(res["auroc_id_vs_ood"]["rel_mean_std_von_mises"], ".2f"),
+            ]
+        )
+    return _table(header, rows)
+
+
 def render_results_table(metrics: dict) -> str:
     """Full markdown block: provenance line plus accuracy, uncertainty and AUROC tables."""
     seeds = ", ".join(str(s) for s in metrics["seeds"])
@@ -408,6 +486,27 @@ def render_results_table(metrics: dict) -> str:
             "uses the FE solution and is the ceiling of any energy-norm indicator)",
             "",
             *energy,
+        ]
+    ft_acc = finetune_accuracy_table(metrics)
+    if ft_acc:
+        ft = metrics["finetune"]
+        conf = next(iter(ft["results"].values())).get("ci", {}).get("confidence")
+        ci_note = f"; [{fmt(100 * conf, '.0f')}% bootstrap CI]" if conf else ""
+        lines += [
+            "",
+            f"**Fine-tuning to family C** (each member fine-tuned from its A+B checkpoint on k "
+            f"samples of a new family-C pool plus A+B replay; selection on {ft['pool']['ft_val']}"
+            " pool samples; OOD = the untouched C test set; k = 0 is the plain ensemble"
+            f"{ci_note})",
+            "",
+            *ft_acc,
+            "",
+            "**Fine-tuning: uncertainty** (std / abs(error) = mean nodal ensemble std over mean "
+            "nodal absolute error; it falls with k if the members collapse faster than the error "
+            "shrinks; ρ against each field's own relative L2 error; recalibration on the ID "
+            "validation split)",
+            "",
+            *finetune_uncertainty_table(metrics),
         ]
     return "\n".join(lines) + "\n"
 

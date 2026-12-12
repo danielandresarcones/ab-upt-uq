@@ -43,6 +43,11 @@ bootstrap confidence intervals.
   the predicted displacement through the FE operators costs accuracy. Both results trace
   back to the same architectural cause; see
   [further experiments](docs/further_experiments.md).
+* **A few new simulations fix much of the shift, and the uncertainty follows.**
+  Fine-tuning every member on as few as 5 elliptical-hole samples (with replay of the
+  training data) cuts the OOD error clearly at little cost in distribution, and 40 cut it
+  further. The ensemble spread does not collapse: it shrinks more slowly than the error,
+  so the OOD coverage improves with k.
 * **On small 2D meshes the surrogate barely beats the solver.** The speed-up matters for
   3D, fine-mesh or nonlinear problems, not for this test case.
 
@@ -55,6 +60,7 @@ bootstrap confidence intervals.
 | UQ | 5-seed deep ensemble (main method) vs. a single AB-UPT with a heteroscedastic Gaussian-NLL head (baseline, after Noether's UQ recipe) | [`ensemble.py`](src/elasticity_abupt/ensemble.py), [`nll.py`](src/elasticity_abupt/nll.py) |
 | Baseline surrogate | Transolver from Noether (`AeroTransolver`, comparable parameter count, same data and splits), also as a 5-seed ensemble | [`configs/noether/transolver_elasticity.yaml`](configs/noether/transolver_elasticity.yaml), [`train.py`](src/elasticity_abupt/train.py) |
 | Evaluation | method-agnostic accuracy, QoI and uncertainty-quality metrics, bootstrap confidence intervals, recalibration; figures; tables | [`evaluate.py`](src/elasticity_abupt/evaluate.py), [`metrics.py`](src/elasticity_abupt/metrics.py), [`bootstrap.py`](src/elasticity_abupt/bootstrap.py), [`calibration.py`](src/elasticity_abupt/calibration.py) |
+| Fine-tuning to the OOD family | each member fine-tuned on k ∈ {5, 10, 20, 40} new elliptical-hole samples (+ A+B replay); accuracy, forgetting and whether the ensemble spread shrinks with the error | [`finetune.py`](src/elasticity_abupt/finetune.py), [`finetune_eval.py`](src/elasticity_abupt/finetune_eval.py) |
 | Further experiments | label-free FE residuals (ℓ2, AMG energy norm), AB-UPT with FE-derived stresses, inference cost | [`docs/further_experiments.md`](docs/further_experiments.md) |
 | Orchestration | everything is a Snakemake rule; all parameters in [`config/config.yaml`](config/config.yaml) | [`workflow/`](workflow/) |
 
@@ -130,6 +136,27 @@ Documentation:
   parameter count comparable to the AB-UPT, trained on the same data and splits with the
   same seeds. Transolver has no global-conditioning input, so the normalised traction is
   broadcast to every point as an extra feature (along with boundary type and normal).
+
+### Fine-tuning to the OOD family
+
+Once the ensemble has flagged the elliptical holes as unfamiliar, how many new simulations
+does it need, and does its uncertainty shrink *in step with* its error, or do the members
+collapse onto one confidently wrong answer?
+
+* **Data**: a *new* pool of 50 elliptical-hole samples (indices 100–149, generated like
+  every other sample): 10 for model selection (`ft_val`), 40 for fine-tuning, used in
+  nested shots k ∈ {5, 10, 20, 40}. The OOD test set (C0000–C0099), the splits and the
+  normalisation statistics of the main experiment are unchanged, so k = 0 is the plain
+  ensemble and every k is tested on the same 100 OOD samples.
+* **Training**: every member is fine-tuned from its own A+B checkpoint (same model, loss
+  and precision) on the k C samples **plus replay of the A+B training split**, the C
+  samples repeated so that half of every epoch is family C. 30 epochs at a peak lr of
+  3e-4, best checkpoint on `ft_val`; the schedule came from a small sweep on `ft_val` only
+  ([development history](docs/development_history.md)).
+* **Evaluation**: each k is evaluated like the other methods (ID test for forgetting, OOD
+  for adaptation, recalibration, bootstrap intervals), plus the **spread-to-error ratio**
+  (mean nodal ensemble std / mean nodal absolute error): it falls with k if the members
+  collapse faster than the error shrinks.
 
 The FE-residual indicators, the AB-UPT variant with FE-derived stresses and the
 inference-cost benchmark are described in
@@ -261,6 +288,12 @@ the x-axis.*
 *One ID and one OOD example for the deep ensemble: true von Mises field, ensemble mean,
 absolute error and ensemble std.*
 
+![Fine-tuning to family C: accuracy, spread-to-error ratio, rank correlation and coverage vs. number of shots](results/figures/finetune_vs_k.png)
+
+*The ensemble fine-tuned on k family-C samples, evaluated on the untouched C test set
+(OOD) and the ID test set: accuracy, spread-to-error ratio, Spearman ρ and ±2σ coverage
+vs. k.*
+
 ### Reading the results
 
 Qualitative reading of the tables and figures above; every number is in the tables. The
@@ -312,6 +345,16 @@ reading of the further experiments (residuals, FE-derived stresses) is in
   two-hole ID plates, so it is not a hole-count artefact. Caveat: this OOD shift changes
   only the hole, so a hole score is the natural detector for it; a shift elsewhere
   (loads, outer boundary) would need its own local score. Neither baseline gets close.
+* **Fine-tuning on a few C samples closes much of the gap.** OOD errors fall with every
+  k, for von Mises and even more for the hoop stress at the hole; already k = 5 is
+  clearly better than the plain ensemble, and at k = 40 the OOD error is still well above
+  the ID error. The ID error rises slightly (the intervals overlap with k = 0), so replay
+  keeps forgetting small.
+* **No ensemble collapse.** The spread-to-error ratio on OOD samples *rises* with k: the
+  error shrinks faster than the members' disagreement. Raw OOD coverage improves
+  accordingly, the von Mises rank correlation too (after a dip at k = 5, within the
+  intervals), and the hoop-stress one stays high; recalibrated OOD coverage approaches, but does not reach, the nominal
+  value. The AUROC falls with k, as it should: family C stops being out of distribution.
 * **The speed-up is small and the FE-stress pipeline gives it away.** On ~5k-node 2D
   meshes a single-threaded FE solve is already fast, so the plain AB-UPT ensemble (five
   forward passes over all nodes) is only modestly faster than the solver, and the
@@ -356,6 +399,10 @@ reading of the further experiments (residuals, FE-derived stresses) is in
   members, so a longer or from-scratch schedule might do better. It also trains in float32
   with TF32 matmuls, the others in bf16. Its unused stress heads still count in the
   parameter count.
+* **Fine-tuning protocol is light.** The schedule was chosen on seed 0 only (k = 5 and
+  40), and checkpoints are selected on 10 family-C samples. The shots are nested subsets
+  of one random order of one pool, so the k curves share their samples and do not show
+  the variance over which k samples are drawn.
 * **Uncertainty scores are summaries.** Per-sample scores average nodal std over the whole
   plate or the whole hole boundary. The hole scores capture the local failures of this
   shift, but no score localises the error within a sample, and the std of the QoIs
@@ -368,9 +415,6 @@ reading of the further experiments (residuals, FE-derived stresses) is in
 
 ## Roadmap
 
-* **Few-shot fine-tuning to the OOD family** (next): fine-tune the ensemble on a few
-  elliptical-hole samples and test whether its uncertainty shrinks in step with its error
-  or the members collapse onto one answer.
 * **Multi-fidelity training**: coarse and fine meshes of the same geometry in one dataset.
 * **Scaling study**: model size x data size, to separate under-fitting from genuine OOD error.
 * **Multi-GPU runs** with Noether's distributed/SLURM launchers for larger ensembles.
@@ -398,6 +442,8 @@ flowchart LR
         export --> ttr[train_transolver x 5 seeds]
         ttr --> ptr[predict_transolver]
         train --> tfe[train_fe_stress x 5 seeds<br/>fine-tune, FE stress layer]
+        train --> tft[train_finetune x 4 shots x 5 seeds<br/>new C pool + A+B replay]
+        tft --> pft[predict_finetune]
         tfe --> pfe[predict_fe_stress]
     end
     subgraph uq [Evaluation]
@@ -411,6 +457,8 @@ flowchart LR
     pred --> agg --> ev
     ptr --> agg
     pfe --> agg
+    pft --> agg
+    agg --> evft[evaluate_finetune<br/>metrics vs k] --> ev
     sop --> tfe
     sop --> pfe
     agg --> bench --> ev
@@ -441,7 +489,9 @@ training is not bit-reproducible. Dry-run (`-n`) first. Training
 uses bf16 mixed precision on GPU, except the FE-stress fine-tuning (float32 with TF32
 matmuls: its loss differentiates the predicted displacement); inference runs in float32.
 The full pipeline takes several hours on a laptop GPU, most of it the FE-stress
-fine-tuning (~40 min per member). Keep the machine awake (e.g. `systemd-inhibit`). All seeds
+fine-tuning (~40 min per member); the OOD fine-tuning adds 20 runs of ~3 min. On an
+existing run, a newly added input does not make an up-to-date job rerun under
+`--rerun-triggers mtime`: build the new targets, then `--forcerun evaluate`. Keep the machine awake (e.g. `systemd-inhibit`). All seeds
 are fixed; FE data are bit-reproducible (BLAS pinned to one thread), GPU training is
 reproducible up to floating-point non-determinism of the CUDA kernels.
 
