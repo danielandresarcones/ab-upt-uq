@@ -225,6 +225,7 @@ AGENTS.md
 
 # --- Project-specific -------------------------------------------------------
 # Generated data and run outputs (reproducible via `snakemake`)
+extras/
 data/
 .snakemake/
 outputs/
