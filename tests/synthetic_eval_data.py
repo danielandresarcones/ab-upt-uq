@@ -319,7 +319,8 @@ def write_direct_method(
 ) -> Path:
     """Write §7 outputs for a non-ensemble method directly (e.g. a single-model baseline).
 
-    Mean = truth * (1 + b) with ``b = bias * scale_j`` (x3 on OOD) and
+    Written for val (if listed), test and ood. Mean = truth * (1 + b) with
+    ``b = bias * scale_j`` (x3 on OOD) and
     std = ``std_factor * |b * truth|`` + 1e-6, so every relative error equals ``b`` exactly
     and ``mean +/- 2 std`` covers the truth everywhere iff ``std_factor >= 1/2``.
 
@@ -327,7 +328,7 @@ def write_direct_method(
         The method directory (with its ``done.txt`` sentinel).
     """
     method_dir = synth.results_dir / "methods" / method
-    for split in ("test", "ood"):
+    for split in ("val", "test", "ood"):
         ids = synth.splits[split]
         for sample_id, scale in zip(ids, _scales(len(ids)), strict=True):
             raw = synth.data_dir / "raw" / sample_id[:-4] / f"{sample_id}.h5"

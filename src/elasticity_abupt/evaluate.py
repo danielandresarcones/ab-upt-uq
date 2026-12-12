@@ -18,7 +18,14 @@ ground truth is read from the §1 raw files. For each method and for the ID spli
   (= relative L2 of volume von Mises), per split and pooled over ID + OOD;
 * node-level empirical coverage of ``mean +/- k std`` per field (pooled over nodes,
   components and samples), with the Gaussian nominal value for reference;
-* AUROC of each uncertainty score for separating ID (negative) from OOD (positive).
+* AUROC of each uncertainty score for separating ID (negative) from OOD (positive);
+* local (hole-boundary) scores from the predicted hoop-stress std, and the Spearman rho
+  of every score against the hole errors (relative L2 of the hoop stress, error of its
+  peak) as well (``spearman_by_error``);
+* optional std recalibration on the validation split (:mod:`elasticity_abupt.calibration`):
+  one scale per field, coverage reported before and after (``coverage_calibrated``);
+* percentile bootstrap confidence intervals of every summary above, resampling ID and
+  OOD samples independently (:mod:`elasticity_abupt.bootstrap`, ``ci``).
 
 Figures: ``key_uncertainty_vs_error`` (one panel per method, primary score),
 ``key_uncertainty_vs_error_normalised`` (same, load-normalised score) and ``examples_id_ood``
@@ -38,13 +45,13 @@ import argparse
 import csv
 import json
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 
-from elasticity_abupt import metrics, plotting
+from elasticity_abupt import bootstrap, calibration, metrics, plotting
 from elasticity_abupt.uq_io import (
     FIELDS,
     GroundTruth,
@@ -62,7 +69,16 @@ UNCERTAINTY_SCORES: tuple[str, ...] = (
     "mean_std_von_mises",
     "max_std_von_mises",
     "rel_mean_std_von_mises",
+    "mean_std_hoop",
+    "rel_mean_std_hoop",
 )
+HOOP_FIELD = "surface/hoop_stress"
+#: Per-sample errors every score is also correlated with (``spearman_by_error``).
+ERROR_TARGETS: dict[str, Callable[[SampleResult], float]] = {
+    "rel_l2_von_mises": lambda r: r.rel_l2[ERROR_FIELD],
+    "rel_l2_hoop": lambda r: r.rel_l2[HOOP_FIELD],
+    "peak_hoop_rel_error": lambda r: r.qoi["peak_hoop_rel_error"],
+}
 #: Label-free physics residual ||K u_hat - f|| / ||f|| (optional, Phase 3b).
 RESIDUAL_SCORE = "physics_residual"
 #: Label-free AMG estimate of the relative energy-norm error (dual norm of the residual).
@@ -131,7 +147,19 @@ DEFINITIONS: dict[str, str] = {
         "energy_error_exact of the FE solution itself after a bfloat16 round trip of its "
         "normalised nodal values: the floor a perfect model with bf16 outputs would show"
     ),
+    "mean_std_hoop": "mean over hole-boundary nodes of the predicted hoop-stress std (local)",
+    "rel_mean_std_hoop": (
+        "mean over hole-boundary nodes of the predicted hoop-stress std divided by the mean "
+        "of |predicted mean hoop stress| there (label-free, load-normalised, local)"
+    ),
     "spearman": "Spearman rho(uncertainty score, rel_l2 of volume von Mises) across samples",
+    "spearman_by_error": "Spearman rho(uncertainty score, error) for each error in "
+    "rel_l2_von_mises (= spearman), rel_l2_hoop, peak_hoop_rel_error",
+    "coverage_calibrated": "coverage after scaling each field's std by calibration.scale, "
+    "fitted on the calibration split (split-conformal quantile of |true - mean| / std over "
+    "its nodes, target = nominal Gaussian coverage)",
+    "ci": "percentile bootstrap interval [low, high] over the evaluation samples (ID and "
+    "OOD resampled independently); covers test-sample variability, not retraining",
     "coverage": "fraction of nodal values (all nodes, components, samples of a split) with "
     "|true - mean| <= k * std",
     "auroc": "AUROC of the uncertainty score, OOD = positive, ID test = negative",
@@ -150,6 +178,8 @@ class SampleResult:
     coverage: dict[str, metrics.CoverageCount]
     diagnostics: dict[str, float] = field(default_factory=dict)
     """Per-sample quantities that are neither errors nor scores (e.g. timings)."""
+    coverage_calibrated: dict[str, metrics.CoverageCount] = field(default_factory=dict)
+    """Coverage with the recalibrated std (empty without calibration)."""
 
     @property
     def error(self) -> float:
@@ -163,6 +193,9 @@ class SampleResult:
         row.update(self.qoi)
         row.update(self.uncertainty)
         row.update({f"coverage:{k}": c.fraction for k, c in self.coverage.items()})
+        row.update(
+            {f"coverage_calibrated:{k}": c.fraction for k, c in self.coverage_calibrated.items()}
+        )
         row.update(self.diagnostics)
         return row
 
@@ -183,8 +216,34 @@ def uncertainty_scores(std_von_mises: np.ndarray, mean_von_mises: np.ndarray) ->
     }
 
 
-def evaluate_sample(gt: GroundTruth, pred: UQPrediction, k: float) -> SampleResult:
-    """Compute all per-sample metrics of one prediction against its ground truth."""
+def hole_scores(std_hoop: np.ndarray, mean_hoop: np.ndarray) -> dict[str, float]:
+    """Local per-sample scores from the hoop-stress std on the hole boundary.
+
+    The hole is where the stress concentration (and the largest OOD errors) sit, which
+    the plate-wide von Mises scores average away. Label-free like
+    :func:`uncertainty_scores`; the load-normalised score is ``nan`` for a zero field.
+    """
+    std_hoop = np.asarray(std_hoop, dtype=float)
+    scale = float(np.mean(np.abs(np.asarray(mean_hoop, dtype=float))))
+    mean_std = float(np.mean(std_hoop))
+    return {
+        "mean_std_hoop": mean_std,
+        "rel_mean_std_hoop": mean_std / scale if scale > 0 else float("nan"),
+    }
+
+
+def evaluate_sample(
+    gt: GroundTruth, pred: UQPrediction, k: float, scales: dict[str, float] | None = None
+) -> SampleResult:
+    """Compute all per-sample metrics of one prediction against its ground truth.
+
+    Args:
+        gt: Ground truth of the sample.
+        pred: Predictive mean and std of the sample.
+        k: Coverage interval half-width in std.
+        scales: Optional per-field std scale (:mod:`elasticity_abupt.calibration`); adds
+            ``coverage_calibrated``.
+    """
     true, mean, std = gt.fields, pred.mean, pred.std
     for name in FIELDS:
         if mean[name].shape != true[name].shape or std[name].shape != true[name].shape:
@@ -202,23 +261,56 @@ def evaluate_sample(gt: GroundTruth, pred: UQPrediction, k: float) -> SampleResu
         split=pred.split,
         rel_l2={n: metrics.relative_l2(mean[n], true[n]) for n in FIELDS},
         qoi=qoi,
-        uncertainty=uncertainty_scores(std[vm], mean[vm]),
+        uncertainty={
+            **uncertainty_scores(std[vm], mean[vm]),
+            **hole_scores(std[HOOP_FIELD], mean[HOOP_FIELD]),
+        },
         coverage={n: metrics.coverage_count(true[n], mean[n], std[n], k) for n in FIELDS},
+        coverage_calibrated={
+            n: metrics.coverage_count(true[n], mean[n], s * std[n], k)
+            for n, s in (scales or {}).items()
+            if math.isfinite(s)
+        },
     )
 
 
+def _read_pair(
+    method_dir: Path, data_dir: Path, split: str, sample_id: str
+) -> tuple[GroundTruth, UQPrediction]:
+    pred = read_method_output(method_output_path(method_dir, split, sample_id))
+    if pred.sample_id != sample_id:
+        raise ValueError(f"{method_dir}/{split}: file of {sample_id} holds {pred.sample_id}")
+    return read_ground_truth(raw_sample_path(data_dir, sample_id)), pred
+
+
 def evaluate_split(
-    method_dir: Path, data_dir: Path, split: str, sample_ids: Sequence[str], k: float
+    method_dir: Path,
+    data_dir: Path,
+    split: str,
+    sample_ids: Sequence[str],
+    k: float,
+    scales: dict[str, float] | None = None,
 ) -> list[SampleResult]:
     """Evaluate one method on every sample of one split."""
-    results = []
-    for sample_id in sample_ids:
-        pred = read_method_output(method_output_path(method_dir, split, sample_id))
-        if pred.sample_id != sample_id:
-            raise ValueError(f"{method_dir}/{split}: file of {sample_id} holds {pred.sample_id}")
-        gt = read_ground_truth(raw_sample_path(data_dir, sample_id))
-        results.append(evaluate_sample(gt, pred, k))
-    return results
+    return [
+        evaluate_sample(*_read_pair(method_dir, data_dir, split, sid), k, scales)
+        for sid in sample_ids
+    ]
+
+
+def fit_std_scales(
+    method_dir: Path, data_dir: Path, split: str, sample_ids: Sequence[str], k: float
+) -> dict[str, float]:
+    """Per-field std scale on the calibration split (see :mod:`elasticity_abupt.calibration`)."""
+    residuals: dict[str, list[np.ndarray]] = {n: [] for n in FIELDS}
+    for sid in sample_ids:
+        gt, pred = _read_pair(method_dir, data_dir, split, sid)
+        for n in FIELDS:
+            residuals[n].append(
+                calibration.normalised_residuals(gt.fields[n], pred.mean[n], pred.std[n])
+            )
+    target = metrics.gaussian_coverage(k)
+    return {n: calibration.std_scale(residuals[n], target, k) for n in FIELDS}
 
 
 def score_names(results: Sequence[SampleResult]) -> list[str]:
@@ -257,13 +349,34 @@ def _array(results: Sequence[SampleResult], getter) -> np.ndarray:
     return np.asarray([getter(r) for r in results], dtype=float)
 
 
+def pooled_coverage(results: Sequence[SampleResult], name: str, calibrated: bool = False) -> float:
+    """Node-level coverage fraction of field ``name`` pooled over ``results``."""
+    counts = (r.coverage_calibrated if calibrated else r.coverage for r in results)
+    return sum((c[name] for c in counts), metrics.CoverageCount(0, 0)).fraction
+
+
+def spearman_by_error(results: Sequence[SampleResult]) -> dict[str, dict[str, float]]:
+    """Spearman rho of every score against every error of :data:`ERROR_TARGETS`."""
+    return {
+        target: {
+            s: metrics.spearman_rho(_array(results, lambda r, s=s: r.uncertainty[s]), errors)
+            for s in score_names(results)
+        }
+        for target, getter in ERROR_TARGETS.items()
+        for errors in [_array(results, getter)]
+    }
+
+
 def summarize_split(results: Sequence[SampleResult]) -> dict[str, object]:
     """Aggregate per-sample results of one split into JSON-ready summaries."""
     errors = _array(results, lambda r: r.error)
-    coverage = {}
-    for name in FIELDS:
-        total = sum((r.coverage[name] for r in results), metrics.CoverageCount(0, 0))
-        coverage[name] = total.fraction
+    coverage = {name: pooled_coverage(results, name) for name in FIELDS}
+    calibrated = sorted({k for r in results for k in r.coverage_calibrated})
+    extra = (
+        {"coverage_calibrated": {n: pooled_coverage(results, n, True) for n in calibrated}}
+        if calibrated
+        else {}
+    )
     return {
         "n_samples": len(results),
         "rel_l2": {
@@ -278,7 +391,9 @@ def summarize_split(results: Sequence[SampleResult]) -> dict[str, object]:
             s: metrics.spearman_rho(_array(results, lambda r, s=s: r.uncertainty[s]), errors)
             for s in score_names(results)
         },
+        "spearman_by_error": spearman_by_error(results),
         "coverage": coverage,
+        **extra,
         "diagnostics": {
             d: metrics.summarize(_array(results, lambda r, d=d: r.diagnostics[d]))
             for d in sorted({k for r in results for k in r.diagnostics})
@@ -286,13 +401,115 @@ def summarize_split(results: Sequence[SampleResult]) -> dict[str, object]:
     }
 
 
-def summarize_method(
-    id_results: Sequence[SampleResult], ood_results: Sequence[SampleResult]
+@dataclass(frozen=True)
+class BootstrapConfig:
+    """Bootstrap settings (``config.evaluation.bootstrap``)."""
+
+    n_resamples: int = 2000
+    confidence: float = 0.95
+    seed: int = 0
+
+
+def _split_statistics(results: Sequence[SampleResult]) -> dict[str, bootstrap.Statistic]:
+    """Split-level statistics of :func:`summarize_split` as functions of resampled indices.
+
+    Keys are ``section/name`` paths into the split summary; every statistic takes the
+    resampled indices of this split's samples (:func:`_bind` picks the split's group).
+    """
+    stats: dict[str, Callable[[np.ndarray], float]] = {}
+    for n in FIELDS:
+        values = _array(results, lambda r, n=n: r.rel_l2[n])
+        stats[f"rel_l2/{n}"] = lambda i, v=values: float(np.mean(v[i]))
+    for q in QOIS:
+        values = _array(results, lambda r, q=q: r.qoi[q])
+        stats[f"qoi/{q}"] = lambda i, v=values: float(np.mean(v[i]))
+    for target, getter in ERROR_TARGETS.items():
+        errors = _array(results, getter)
+        for sc in score_names(results):
+            scores = _array(results, lambda r, sc=sc: r.uncertainty[sc])
+            stats[f"spearman_by_error/{target}/{sc}"] = lambda i, x=scores, y=errors: (
+                metrics.spearman_rho(x[i], y[i])
+            )
+    for key, attr in (("coverage", "coverage"), ("coverage_calibrated", "coverage_calibrated")):
+        for n in sorted({k for r in results for k in getattr(r, attr)}):
+            covered = np.asarray([getattr(r, attr)[n].covered for r in results], dtype=float)
+            total = np.asarray([getattr(r, attr)[n].total for r in results], dtype=float)
+            stats[f"{key}/{n}"] = lambda i, c=covered, t=total: float(c[i].sum() / t[i].sum())
+    return stats
+
+
+def _bind(stat: Callable[[np.ndarray], float], group: int) -> bootstrap.Statistic:
+    return lambda idx: stat(idx[group])
+
+
+def bootstrap_intervals(
+    id_results: Sequence[SampleResult],
+    ood_results: Sequence[SampleResult],
+    cfg: BootstrapConfig,
 ) -> dict[str, object]:
-    """Per-split summaries plus pooled Spearman and ID-vs-OOD AUROC for one method."""
+    """Percentile bootstrap intervals of the split, pooled and AUROC summaries.
+
+    ID and OOD samples are resampled independently (stratified); the same resamples are
+    used for every statistic. The ``spearman`` of :func:`summarize_split` equals
+    ``spearman_by_error/rel_l2_von_mises`` and is not repeated.
+    """
+    resamples = bootstrap.resample_indices(
+        [len(id_results), len(ood_results)], cfg.n_resamples, cfg.seed
+    )
+
+    def ci(stat: bootstrap.Statistic) -> list[float]:
+        return bootstrap.percentile_ci(stat, resamples, cfg.confidence)
+
+    splits = {
+        key: {path: ci(_bind(stat, g)) for path, stat in _split_statistics(res).items()}
+        for g, (key, res) in enumerate((("id", id_results), ("ood", ood_results)))
+    }
+    pooled = [*id_results, *ood_results]
+    n_id = len(id_results)
+    errors = _array(pooled, lambda r: r.error)
+    pooled_ci, auroc_ci = {}, {}
+    for sc in score_names(pooled):
+        x = _array(pooled, lambda r, sc=sc: r.uncertainty[sc])
+        pooled_ci[sc] = ci(
+            lambda idx, x=x: metrics.spearman_rho(
+                np.concatenate([x[idx[0]], x[n_id + idx[1]]]),
+                np.concatenate([errors[idx[0]], errors[n_id + idx[1]]]),
+            )
+        )
+        auroc_ci[sc] = ci(lambda idx, x=x: metrics.auroc(x[idx[0]], x[n_id + idx[1]]))
+    return {
+        "n_resamples": cfg.n_resamples,
+        "confidence": cfg.confidence,
+        "seed": cfg.seed,
+        "splits": {key: _nest(flat) for key, flat in splits.items()},
+        "pooled": {"spearman": pooled_ci},
+        "auroc_id_vs_ood": auroc_ci,
+    }
+
+
+def _nest(flat: dict[str, object]) -> dict[str, object]:
+    """``{"a/b/c": v}`` -> ``{"a": {"b": {"c": v}}}``; the last segment may hold ``/``."""
+    out: dict[str, object] = {}
+    for path, value in flat.items():
+        section, _, rest = path.partition("/")
+        node = out.setdefault(section, {})
+        if section == "spearman_by_error":
+            target, _, rest = rest.partition("/")
+            node = node.setdefault(target, {})
+        node[rest] = value
+    return out
+
+
+def summarize_method(
+    id_results: Sequence[SampleResult],
+    ood_results: Sequence[SampleResult],
+    boot: BootstrapConfig | None = None,
+) -> dict[str, object]:
+    """Per-split summaries, pooled Spearman, ID-vs-OOD AUROC and (optionally) bootstrap
+    intervals (``ci``) for one method."""
     pooled = [*id_results, *ood_results]
     pooled_err = _array(pooled, lambda r: r.error)
-    return {
+    out = {
         "splits": {"id": summarize_split(id_results), "ood": summarize_split(ood_results)},
         "pooled": {
             "n_samples": len(pooled),
@@ -309,6 +526,9 @@ def summarize_method(
             for s in score_names(pooled)
         },
     }
+    if boot is not None:
+        out["ci"] = bootstrap_intervals(id_results, ood_results, boot)
+    return out
 
 
 def median_error_sample(results: Sequence[SampleResult]) -> str:
@@ -356,6 +576,10 @@ class EvaluationConfig:
     """Read ``results/{run}/residual/{method}.csv`` and add the ``physics_residual`` score."""
     benchmark: Path | None = None
     """``benchmark.json`` of :mod:`elasticity_abupt.benchmark`, embedded as ``benchmark``."""
+    calibration_split: str | None = None
+    """Split to fit the per-field std scales on (every method must have outputs there)."""
+    bootstrap: BootstrapConfig | None = None
+    """Bootstrap settings; ``None`` skips the confidence intervals."""
 
 
 def run_evaluation(cfg: EvaluationConfig) -> dict[str, object]:
@@ -367,10 +591,21 @@ def run_evaluation(cfg: EvaluationConfig) -> dict[str, object]:
     splits = json.loads((Path(cfg.data_dir) / "splits.json").read_text())
     results_dir = Path(cfg.results_dir)
     per_method: dict[str, tuple[list[SampleResult], list[SampleResult]]] = {}
+    scales: dict[str, dict[str, float]] = {}
     for method in cfg.methods:
         method_dir = results_dir / "methods" / method
+        if cfg.calibration_split is not None:
+            scales[method] = fit_std_scales(
+                method_dir,
+                cfg.data_dir,
+                cfg.calibration_split,
+                splits[cfg.calibration_split],
+                cfg.coverage_k,
+            )
         split_results = tuple(
-            evaluate_split(method_dir, cfg.data_dir, s, splits[s], cfg.coverage_k)
+            evaluate_split(
+                method_dir, cfg.data_dir, s, splits[s], cfg.coverage_k, scales.get(method)
+            )
             for s in (cfg.id_split, cfg.ood_split)
         )
         per_method[method] = split_results
@@ -392,8 +627,15 @@ def run_evaluation(cfg: EvaluationConfig) -> dict[str, object]:
         "nominal_gaussian_coverage": metrics.gaussian_coverage(cfg.coverage_k),
         "error_field": ERROR_FIELD,
         "definitions": DEFINITIONS,
-        "results": {m: summarize_method(*per_method[m]) for m in cfg.methods},
+        "results": {m: summarize_method(*per_method[m], cfg.bootstrap) for m in cfg.methods},
     }
+    for method, method_scales in scales.items():
+        out["results"][method]["calibration"] = {
+            "split": cfg.calibration_split,
+            "n_samples": len(splits[cfg.calibration_split]),
+            "target_coverage": metrics.gaussian_coverage(cfg.coverage_k),
+            "scale": method_scales,
+        }
     out["examples"] = make_figures(cfg, per_method, out["results"])
     if cfg.benchmark is not None:
         bench = json.loads(Path(cfg.benchmark).read_text())
@@ -525,6 +767,14 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--run-name", default="")
     parser.add_argument("--residual", action="store_true", help="add physics_residual score")
     parser.add_argument("--benchmark", type=Path, default=None, help="benchmark.json to embed")
+    parser.add_argument(
+        "--calibration-split", default=None, help="fit per-field std scales on this split"
+    )
+    parser.add_argument(
+        "--bootstrap", type=int, default=0, metavar="N", help="bootstrap resamples (0: no CIs)"
+    )
+    parser.add_argument("--bootstrap-confidence", type=float, default=0.95)
+    parser.add_argument("--bootstrap-seed", type=int, default=0)
     return parser.parse_args(argv)
 
 
@@ -542,6 +792,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         a.run_name,
         a.residual,
         a.benchmark,
+        a.calibration_split,
+        BootstrapConfig(a.bootstrap, a.bootstrap_confidence, a.bootstrap_seed)
+        if a.bootstrap > 0
+        else None,
     )
     run_evaluation(cfg)
     print(f"wrote {a.results_dir / 'metrics.json'}")
