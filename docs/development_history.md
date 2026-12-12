@@ -77,15 +77,15 @@ choices are in `docs/design_decisions.md`.
 - **Transolver ensemble baseline** with a matched parameter count (D15).
 - **Physics residual** ‖K û − f‖/‖f‖ from per-sample assembled systems (D16). It turned out
   not to predict the error.
-- **Energy-norm residual** with an AMG estimate and an exact reference, to check whether the
-  failure came from the norm or from the model (D16). The exact energy-norm error itself
+- **Energy-norm residual** (proposed by the author) with an AMG estimate and an exact
+  reference, to check whether the failure came from the norm or from the model (D16). The exact energy-norm error itself
   didn't predict the stress error OOD, which pointed at the architecture: the stress head is
   decoupled from ∇û.
 - **Problem found: bf16 outputs.** Predictions were quantised by bf16 inference, which put a
   floor under the energy-norm error. Fixed with float32 inference (accuracy unchanged), and
   the floor is now reported.
-- **FE-stress experiment** (D17): stresses derived from the predicted displacement through the
-  FE operators. Profiling showed the all-node float32 network pass dominates (~85 % of GPU
+- **FE-stress experiment** (D17, proposed by the author as the test of that diagnosis):
+  stresses derived from the predicted displacement through the FE operators. Profiling showed the all-node float32 network pass dominates (~85 % of GPU
   time), so members are fine-tuned from the plain members instead of trained from scratch,
   with a documented budget exception. Result: no accuracy gain, a negative result reported
   as such.
@@ -116,7 +116,7 @@ choices are in `docs/design_decisions.md`.
 
 - Question: how many new elliptical-hole simulations does the A+B ensemble need, and does
   its spread shrink in step with its error or do the members collapse (D19)?
-- Design agreed with the owner before implementation: new pool of 50 C samples
+- Design agreed with the author before implementation: new pool of 50 C samples
   (C0100–C0149, 40 fine-tune / 10 selection), nested shots k ∈ {5, 10, 20, 40}, replay of
   the A+B training split, OOD test set and all existing data files untouched.
 - **Schedule sweep** (seed 0, k = 5 and k = 40, 30 epochs, best `ft_val` loss; the OOD
