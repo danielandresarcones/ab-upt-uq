@@ -373,8 +373,9 @@ reading of the further experiments (residuals, FE-derived stresses) is in
 * **No ensemble collapse.** The spread-to-error ratio on OOD samples *rises* with k: the
   error shrinks faster than the members' disagreement. Raw OOD coverage improves
   accordingly, the von Mises rank correlation too (after a dip at k = 5, within the
-  intervals), and the hoop-stress one stays high; recalibrated OOD coverage approaches, but does not reach, the nominal
-  value. The AUROC falls with k, as it should: family C stops being out of distribution.
+  intervals), and the hoop-stress one stays high; recalibrated OOD coverage approaches,
+  but does not reach, the nominal value. The AUROC falls with k, as it should: family C
+  stops being out of distribution.
 * **The speed-up is small and the FE-stress pipeline gives it away.** On ~5k-node 2D
   meshes a single-threaded FE solve is already fast, so the plain AB-UPT ensemble (five
   forward passes over all nodes) is only modestly faster than the solver, and the
@@ -511,8 +512,8 @@ matmuls: its loss differentiates the predicted displacement); inference runs in 
 The full pipeline takes several hours on a laptop GPU, most of it the FE-stress
 fine-tuning (~40 min per member); the OOD fine-tuning adds 20 runs of ~3 min. On an
 existing run, a newly added input does not make an up-to-date job rerun under
-`--rerun-triggers mtime`: build the new targets, then `--forcerun evaluate`. Keep the machine awake (e.g. `systemd-inhibit`). All seeds
-are fixed; FE data are bit-reproducible (BLAS pinned to one thread), GPU training is
+`--rerun-triggers mtime`: build the new targets, then `--forcerun evaluate`. Keep the
+machine awake (e.g. `systemd-inhibit`). All seeds are fixed; FE data are bit-reproducible (BLAS pinned to one thread), GPU training is
 reproducible up to floating-point non-determinism of the CUDA kernels.
 
 ## Development
