@@ -35,6 +35,9 @@ jobs:
       CUDA_VISIBLE_DEVICES: ""
       PYTHONPATH: src   # the package is used from the source tree, not installed
       OMP_NUM_THREADS: "1"
+      # Every process is a single MPI rank. Keep MPICH's UCX layer on in-memory transports so
+      # it does not probe the runner's Azure network adapter, which can abort MPI_Init.
+      UCX_TLS: self,sm
     steps:
       - uses: actions/checkout@v4
       - uses: mamba-org/setup-micromamba@v2
@@ -42,6 +45,9 @@ jobs:
           environment-file: environment.yml
           cache-environment: true
           cache-environment-key: env-${{ hashFiles('environment.yml') }}
+      # An MPI_Init abort inside pytest is silent (exit 143, message lost in captured output).
+      - name: MPI initialises
+        run: python -c "from mpi4py import MPI; print(MPI.Get_library_version())"
       - name: Unit and validation tests
         run: pytest -q
       - name: README results block matches results/results_table.md
